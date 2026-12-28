@@ -6,7 +6,7 @@ TwinCanvas가 내보내고 TwinCanvasView가 읽는 파일입니다. 설비 한 
 |---|---|
 | `equipment.schema.json` | 형식 정의. VS Code가 `$schema`를 읽어 자동 완성과 오류 표시를 해 줍니다 |
 | `attribute-sets.json` | 설비리스트의 공통·탱크·비전 속성을 `data` 형식으로 옮긴 것 |
-| `examples/` | 스틱충전기, 로터리 포장기, 살균기, 탱크 예시. GLB는 스틱과 로터리만 있습니다 |
+| `examples/` | 스틱충전기, 로터리 포장기, 살균기, 탱크 예시와 GLB |
 | `check-equipment.mjs` | GLB에 있는 이름 목록 읽기, JSON이 없는 이름을 가리키는지 확인 |
 | `check.mjs` | 위 확인을 터미널에서 실행 |
 | `mock/mock-source.mjs` | 가상 데이터 생성기 |

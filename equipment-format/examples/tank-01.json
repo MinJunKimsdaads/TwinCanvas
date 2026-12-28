@@ -12,11 +12,18 @@
     { "key": "operating_time", "name": "가동 시간", "type": "number", "unit": "초", "decimals": 0 },
     { "key": "idle_time", "name": "비가동 시간", "type": "number", "unit": "초", "decimals": 0 },
     { "key": "idle_count", "name": "비가동 허용 횟수", "type": "integer", "unit": "회" },
-    { "key": "weight", "name": "중량", "type": "number", "unit": "kg", "decimals": 0 },
+    { "key": "weight", "name": "중량", "type": "number", "unit": "kg", "decimals": 0, "labelNode": "Anchor_Level" },
     { "key": "sterilization_temperature", "name": "멸균 온도", "type": "number", "unit": "℃", "decimals": 1 },
-    { "key": "pasteurization_temperature", "name": "살균 온도", "type": "number", "unit": "℃", "decimals": 1 },
+    { "key": "pasteurization_temperature", "name": "살균 온도", "type": "number", "unit": "℃", "decimals": 1, "labelNode": "Anchor_Temperature" },
     { "key": "cooling_temperature", "name": "냉각 온도", "type": "number", "unit": "℃", "decimals": 1 },
-    { "key": "pressure", "name": "압력", "type": "number", "unit": "MPa", "decimals": 2 }
+    { "key": "pressure", "name": "압력", "type": "number", "unit": "MPa", "decimals": 2, "labelNode": "Anchor_Pressure" }
   ],
-  "rules": []
+  "rules": [
+    { "when": [{ "key": "is_on", "op": "==", "value": true }], "do": { "type": "playAnimation", "name": "Run" } },
+    { "when": [], "do": { "type": "setColor", "material": "LampGreen", "color": "#0b3317" } },
+    { "when": [], "do": { "type": "setColor", "material": "LampYellow", "color": "#453300" } },
+    { "when": [], "do": { "type": "setColor", "material": "LampRed", "color": "#3f0b09" } },
+    { "when": [{ "key": "is_on", "op": "==", "value": true }], "do": { "type": "setColor", "material": "LampGreen", "color": "#18a838", "glow": 1.6 } },
+    { "when": [{ "key": "is_on", "op": "==", "value": false }], "do": { "type": "setColor", "material": "LampYellow", "color": "#f0b000", "glow": 1.6 } }
+  ]
 }

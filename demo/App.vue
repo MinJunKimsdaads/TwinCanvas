@@ -8,7 +8,6 @@ import { createMockSource } from '../equipment-format/mock/mock-source.mjs';
 import { formatValue, isOutOfRange } from '../src/index.js';
 import { TwinCanvasView } from '../src/vue.js';
 
-// 살균기와 탱크는 GLB가 아직 없다
 const equipments = [stick, rotary, sterilizer, tank];
 
 const source = createMockSource(equipments);
