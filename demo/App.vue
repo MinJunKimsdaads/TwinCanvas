@@ -6,7 +6,7 @@ import stick from '../equipment-format/examples/stick-01.json';
 import tank from '../equipment-format/examples/tank-01.json';
 import { createMockSource } from '../equipment-format/mock/mock-source.mjs';
 import { formatValue, isOutOfRange } from '../src/index.js';
-import EquipmentTab from './EquipmentTab.vue';
+import { TwinCanvasView } from '../src/vue.js';
 
 // 살균기와 탱크는 GLB가 아직 없다
 const equipments = [stick, rotary, sterilizer, tank];
@@ -18,8 +18,9 @@ source.start();
 onUnmounted(() => { unsubscribe(); source.stop(); });
 
 const selected = ref(stick);
-const show3d = ref(true);
 const status = ref('');
+// GitHub Pages처럼 하위 경로에 올려도 모델을 찾도록 배포 경로를 붙인다
+const modelBase = `${import.meta.env.BASE_URL}factoryEquipment/`;
 const values = computed(() => latest[selected.value.id] ?? {});
 const faults = computed(() => source.faults(selected.value.id));
 </script>
@@ -30,12 +31,9 @@ const faults = computed(() => source.faults(selected.value.id));
       <button v-for="e in equipments" :key="e.id" :class="{ on: e === selected }" @click="selected = e">
         {{ e.name }}<small>{{ latest[e.id]?.is_on ? '가동' : '정지' }}</small>
       </button>
-      <button @click="show3d = !show3d">{{ show3d ? '다른 탭으로 이동' : '3D 탭으로 돌아오기' }}</button>
     </nav>
     <main>
-      <keep-alive>
-        <EquipmentTab v-if="show3d" :equipment="selected" :values="values" @status="status = $event.state" />
-      </keep-alive>
+      <TwinCanvasView :equipment="selected" :values="values" :model-base="modelBase" @status="status = $event.state" />
     </main>
     <aside>
       <h1>{{ selected.name }}</h1>
