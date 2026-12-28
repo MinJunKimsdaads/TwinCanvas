@@ -1,0 +1,115 @@
+{
+  "$schema": "../equipment.schema.json",
+  "version": 1,
+  "id": "stick-01",
+  "name": "스틱 포장기 1호",
+  "model": { "url": "models/stickpack.glb", "position": [0.155, 0, -0.01], "rotation": [0, 0, 0], "scale": 1 },
+  "view": {
+    "background": "#eef1f4",
+    "floorColor": "#cfd4d9",
+    "camera": { "position": [4.2, 3.1, 7.4], "target": [0, 1.55, 0], "fov": 30 }
+  },
+  "data": [
+    { "key": "power", "name": "전원", "type": "boolean" },
+    {
+      "key": "status",
+      "name": "상태",
+      "type": "enum",
+      "options": [
+        { "value": "run", "label": "가동" },
+        { "value": "idle", "label": "대기" },
+        { "value": "stop", "label": "정지" },
+        { "value": "alarm", "label": "알람" }
+      ]
+    },
+    {
+      "key": "verticalSealTemperature",
+      "name": "세로 접합 온도",
+      "type": "number",
+      "unit": "℃",
+      "decimals": 1,
+      "min": 145,
+      "max": 195,
+      "labelNode": "Anchor_VSeal"
+    },
+    {
+      "key": "horizontalSealTemperature",
+      "name": "가로 접합 온도",
+      "type": "number",
+      "unit": "℃",
+      "decimals": 1,
+      "min": 145,
+      "max": 195,
+      "labelNode": "Anchor_HSeal"
+    },
+    { "key": "airPressure", "name": "공압", "type": "number", "unit": "MPa", "decimals": 2, "min": 0.45 },
+    { "key": "speed", "name": "생산 속도", "type": "number", "unit": "개/분", "decimals": 0 },
+    {
+      "key": "totalCount",
+      "name": "생산 수량",
+      "type": "number",
+      "unit": "개",
+      "decimals": 0,
+      "labelNode": "Anchor_Out"
+    },
+    { "key": "rejectCount", "name": "불량 수량", "type": "number", "unit": "개", "decimals": 0 }
+  ],
+  "rules": [
+    {
+      "when": [
+        { "key": "speed", "op": ">", "value": 0 }
+      ],
+      "do": { "type": "playAnimation", "name": "Run", "speed": { "key": "speed", "base": 450 } }
+    },
+    {
+      "when": [],
+      "do": { "type": "setColor", "material": "LampGreen", "color": "#0b3317" }
+    },
+    {
+      "when": [],
+      "do": { "type": "setColor", "material": "LampYellow", "color": "#453300" }
+    },
+    {
+      "when": [],
+      "do": { "type": "setColor", "material": "LampRed", "color": "#3f0b09" }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "run" }
+      ],
+      "do": { "type": "setColor", "material": "LampGreen", "color": "#18a838", "glow": 1.6 }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "idle" }
+      ],
+      "do": { "type": "setColor", "material": "LampYellow", "color": "#f0b000", "glow": 1.6 }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "stop" }
+      ],
+      "do": { "type": "setColor", "material": "LampYellow", "color": "#f0b000", "glow": 1.6 }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "alarm" }
+      ],
+      "do": { "type": "setColor", "material": "LampRed", "color": "#d8231c", "glow": 1.6 }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "alarm" },
+        { "key": "verticalSealTemperature", "op": "outOfRange" }
+      ],
+      "do": { "type": "setColor", "material": "VSealBar", "color": "#ff2a12", "glow": 1.2 }
+    },
+    {
+      "when": [
+        { "key": "status", "op": "==", "value": "alarm" },
+        { "key": "horizontalSealTemperature", "op": "outOfRange" }
+      ],
+      "do": { "type": "setColor", "material": "HSealBar", "color": "#ff2a12", "glow": 1.2 }
+    }
+  ]
+}

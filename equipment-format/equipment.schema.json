@@ -1,0 +1,156 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TwinCanvas 설비 (버전 1)",
+  "description": "설비 한 대의 모델, 화면, 데이터 항목, 동작 규칙",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "name", "model", "view", "data", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1, "description": "형식 버전" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "설비 고유 ID. 실시간 메시지의 equipmentId와 같다" },
+    "name": { "type": "string", "minLength": 1, "description": "화면에 보이는 이름" },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "minLength": 1, "description": "GLB 경로. 이 JSON 파일 기준 상대 경로" },
+        "position": { "$ref": "#/definitions/vec3", "description": "설비 바닥 중앙이 원점에 오도록 옮기는 값(m). 기본값 [0,0,0]" },
+        "rotation": { "$ref": "#/definitions/vec3", "description": "정면이 +Z를 보도록 돌리는 값(도, XYZ 순서). 기본값 [0,0,0]" },
+        "scale": { "type": "number", "exclusiveMinimum": 0, "description": "미터 단위로 맞추는 배율. 기본값 1" }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["background", "floorColor", "camera"],
+      "properties": {
+        "background": { "$ref": "#/definitions/color" },
+        "floorColor": { "$ref": "#/definitions/color" },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["position", "target", "fov"],
+          "properties": {
+            "position": { "$ref": "#/definitions/vec3", "description": "시작 카메라 위치(m)" },
+            "target": { "$ref": "#/definitions/vec3", "description": "카메라가 바라보는 점(m)" },
+            "fov": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180, "description": "세로 시야각(도)" }
+          }
+        }
+      }
+    },
+    "data": { "type": "array", "items": { "$ref": "#/definitions/dataItem" } },
+    "rules": { "type": "array", "items": { "$ref": "#/definitions/rule" }, "description": "위에서 아래로 적용. 같은 대상이면 아래 규칙이 이긴다" }
+  },
+  "definitions": {
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "key": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
+    "dataItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "type"],
+      "properties": {
+        "key": { "$ref": "#/definitions/key", "description": "실시간 메시지 values의 키" },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["boolean", "number", "enum", "string"] },
+        "unit": { "type": "string" },
+        "min": { "type": "number", "description": "정상 범위의 최솟값" },
+        "max": { "type": "number", "description": "정상 범위의 최댓값" },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 6, "description": "표시할 소수 자릿수" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "label"],
+            "properties": { "value": { "type": "string" }, "label": { "type": "string" } }
+          }
+        },
+        "labelNode": { "type": "string", "description": "값을 띄울 GLB 노드 이름. 없으면 3D 위에 띄우지 않는다" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["options"] }, "else": { "not": { "required": ["options"] } } },
+        { "if": { "properties": { "type": { "const": "number" } } }, "else": { "not": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }, { "required": ["unit"] }, { "required": ["decimals"] }] } } }
+      ]
+    },
+    "condition": {
+      "type": "object",
+      "required": ["key", "op"],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["value"],
+          "properties": {
+            "key": { "$ref": "#/definitions/key" },
+            "op": { "enum": ["==", "!=", ">", ">=", "<", "<="] },
+            "value": { "type": ["boolean", "number", "string"] }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "key": { "$ref": "#/definitions/key" },
+            "op": { "const": "outOfRange", "description": "min보다 작거나 max보다 크면 참" }
+          }
+        }
+      ]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["when", "do"],
+      "properties": {
+        "when": { "type": "array", "items": { "$ref": "#/definitions/condition" }, "description": "모두 참일 때만 적용(AND). 빈 배열이면 항상 적용" },
+        "do": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "name"],
+              "properties": {
+                "type": { "const": "playAnimation" },
+                "name": { "type": "string", "description": "GLB에 있는 애니메이션 이름" },
+                "speed": {
+                  "description": "재생 배속. 숫자면 고정, 객체면 배속 = 데이터 값 / base. 기본값 1",
+                  "oneOf": [
+                    { "type": "number", "exclusiveMinimum": 0 },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["key", "base"],
+                      "properties": { "key": { "$ref": "#/definitions/key" }, "base": { "type": "number", "exclusiveMinimum": 0 } }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "material", "color"],
+              "properties": {
+                "type": { "const": "setColor" },
+                "material": { "type": "string", "description": "GLB에 있는 재질 이름" },
+                "color": { "$ref": "#/definitions/color" },
+                "glow": { "type": "number", "minimum": 0, "description": "같은 색으로 빛나는 세기. 기본값 0" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "node", "visible"],
+              "properties": {
+                "type": { "const": "setVisible" },
+                "node": { "type": "string", "description": "GLB에 있는 노드 이름" },
+                "visible": { "type": "boolean" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

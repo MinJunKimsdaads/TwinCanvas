@@ -1,0 +1,38 @@
+{
+  "name": "twincanvas-view",
+  "version": "0.1.0",
+  "description": "TwinCanvas 설비 JSON을 읽어 3D로 보여 주는 라이브러리",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./vue": "./src/vue.js",
+    "./mock": "./equipment-format/mock/mock-source.mjs"
+  },
+  "files": [
+    "src",
+    "equipment-format/*.mjs",
+    "equipment-format/mock",
+    "equipment-format/equipment.schema.json"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite",
+    "build:demo": "vite build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": { "optional": true }
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.3",
+    "vite": "^7.3.1",
+    "vue": "^3.5.27"
+  }
+}
