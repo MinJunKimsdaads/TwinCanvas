@@ -44,7 +44,7 @@ import { createTwinCanvasView } from 'twincanvas-view';
 
 const view = createTwinCanvasView(container);
 await view.load(equipment);
-view.update({ equipmentId: 'stick-01', time: '2026-12-28T00:10:00.000Z', values: { speed: 402 } });
+view.update({ equipmentId: 'stick-01', time: '2026-12-28T00:10:00.000Z', values: { is_on: true } });
 
 view.pause();   // 값은 계속 받고 그리기만 멈춤
 view.resume();

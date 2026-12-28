@@ -49,10 +49,14 @@ export function formatValue(item, value) {
   if (isEmpty(value)) return '-';
   if (item.type === 'boolean') return value ? '켜짐' : '꺼짐';
   if (item.type === 'enum') return item.options.find(option => option.value === value)?.label ?? String(value);
-  if (item.type !== 'number') return String(value);
+  if (item.type === 'datetime') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'medium' });
+  }
+  if (item.type !== 'number' && item.type !== 'integer') return String(value);
   const text = Number(value).toLocaleString('ko-KR', {
     minimumFractionDigits: item.decimals ?? 0,
-    maximumFractionDigits: item.decimals ?? 2,
+    maximumFractionDigits: item.type === 'integer' ? 0 : item.decimals ?? 2,
   });
   return item.unit ? `${text} ${item.unit}` : text;
 }

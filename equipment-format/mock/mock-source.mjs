@@ -2,9 +2,10 @@
    메시지: { equipmentId, time, values: { [data의 key]: 값 } } */
 import { profiles as defaultProfiles } from './profiles.mjs';
 
-const AMBIENT = 25; // 전원이 꺼진 뒤 식는 온도(℃)
+const AMBIENT = 25; // 정지한 뒤 식는 온도(℃)
 const HEAT_UP = 40, COOL_DOWN = 500, SETTLE = 3; // 값이 목표에 다가가는 시간 상수(초)
 const MAX_STEP = 10; // 한 번에 계산하는 최대 시간(초)
+const DEFAULT_PROFILE = { idleLimit: 5, inspectionsPerMinute: 60, failRate: 0.006, undeterminedRate: 0.002 };
 
 /**
  * @param {object[]} equipments 설비 JSON 배열
@@ -29,7 +30,7 @@ export function createMockSource(equipments, { interval = 1000, seed = 1, profil
     const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
     for (const m of machines.values()) {
-      m.advance(elapsed);
+      m.advance(elapsed, now);
       const message = m.message(now);
       listeners.forEach(listener => listener(message));
     }
@@ -51,8 +52,9 @@ export function createMockSource(equipments, { interval = 1000, seed = 1, profil
       clearInterval(timer);
       timer = null;
     },
+    /** 설비를 가동하거나 정지한다. */
     setPower(id, on) {
-      machine(id).setPower(on);
+      machine(id).setPower(on, Date.now());
     },
     /** 고를 수 있는 이상 상황 목록: [{ name, label }] */
     faults(id) {
@@ -74,11 +76,11 @@ export function createMockSource(equipments, { interval = 1000, seed = 1, profil
       for (let t = end - minutes * 60000; t < end; t += stepSeconds * 1000) {
         while (queue.length && t >= end - queue[0].minutesAgo * 60000) {
           const event = queue.shift();
-          if ('power' in event) machine(event.id).setPower(event.power);
+          if ('power' in event) machine(event.id).setPower(event.power, t);
           if ('fault' in event) machine(event.id).setFault(event.fault);
         }
         for (const m of machines.values()) {
-          m.advance(stepSeconds);
+          m.advance(stepSeconds, t);
           messages.push(m.message(t));
         }
       }
@@ -87,86 +89,103 @@ export function createMockSource(equipments, { interval = 1000, seed = 1, profil
   };
 }
 
-function createMachine(equipment, profile, random) {
-  const faults = profile?.faults ?? {};
-  const numbers = equipment.data.filter(item => item.type === 'number')
-    .map(item => ({ item, ...(profile?.values[item.key] ?? guess(item)) }))
-    // 속도가 정해진 뒤 수량을, 수량이 정해진 뒤 불량을 계산한다
-    .sort((a, b) => order(a.kind) - order(b.kind));
-  const state = { power: true, warming: false, fault: null, status: 'run' };
-  const exact = Object.fromEntries(numbers.map(n => [n.item.key, n.set ?? 0]));
+function createMachine(equipment, customProfile, random) {
+  const profile = { ...DEFAULT_PROFILE, ...customProfile };
+  const faults = profile.faults ?? {};
+  const state = {
+    on: true, fault: null, startTime: null, endTime: null, operating: 0, idle: 0,
+    pendingInspections: 0, result: null, pass: 0, fail: 0, undetermined: 0,
+  };
+  // 아래 standard에 없는 숫자 항목은 목표 값 근처에서 움직인다
+  const analogs = equipment.data
+    .filter(item => (item.type === 'number' || item.type === 'integer') && !(item.key in standard(state, profile)))
+    .map(item => ({ item, ...(profile.values?.[item.key] ?? guess(item)) }));
+  const exact = Object.fromEntries(analogs.map(a => [a.item.key, a.set]));
   const shown = { ...exact };
-  const isOut = ({ item }) => shown[item.key] < item.min || shown[item.key] > item.max;
 
   function step(dt) {
     const fault = faults[state.fault];
-    for (const n of numbers.filter(n => n.kind === 'heat' || n.kind === 'steady')) {
-      const { key } = n.item;
-      const heat = n.kind === 'heat';
-      const goal = heat && !state.power ? AMBIENT : fault?.key === key ? fault.value : n.set;
-      const tau = heat ? (state.power ? HEAT_UP : COOL_DOWN) : SETTLE;
+    if (state.on) state.operating += dt;
+    else state.idle += dt;
+
+    for (const { item: { key }, set, noise, heat } of analogs) {
+      const goal = heat && !state.on ? AMBIENT : fault?.set?.[key] ?? set;
+      const tau = heat ? (state.on ? HEAT_UP : COOL_DOWN) : SETTLE;
       exact[key] = goal + (exact[key] - goal) * Math.exp(-dt / tau);
-      shown[key] = Math.max(0, exact[key] + (random() + random() - 1) * n.noise);
+      shown[key] = Math.max(0, exact[key] + (random() + random() - 1) * noise);
     }
 
-    const out = numbers.some(isOut);
-    // 예열 중에는 온도가 낮아도 알람이 아니다
-    if (!numbers.some(n => n.kind === 'heat' && shown[n.item.key] < n.item.min)) state.warming = false;
-    state.status = !state.power ? 'stop' : state.warming ? 'idle' : out ? 'alarm' : 'run';
-    const moving = state.status === 'run' || (state.status === 'alarm' && !fault?.stops);
-
-    let produced = 0;
-    for (const n of numbers) {
-      const { key } = n.item;
-      if (n.kind === 'speed') {
-        shown[key] = moving ? n.set * (1 + (random() - 0.5) * 0.02) : 0;
-        produced = shown[key] * dt / 60;
-      } else if (n.kind === 'counter') {
-        shown[key] = exact[key] += produced;
-      } else if (n.kind === 'reject') {
-        shown[key] = exact[key] += produced * (state.status === 'alarm' ? n.alarmRate : n.rate);
-      }
+    if (!state.on || fault?.visionStatus) return;
+    state.pendingInspections += profile.inspectionsPerMinute * dt / 60;
+    const failRate = fault?.failRate ?? profile.failRate;
+    for (; state.pendingInspections >= 1; state.pendingInspections -= 1) {
+      const r = random();
+      state.result = r < failRate ? 'fail' : r < failRate + profile.undeterminedRate ? 'undetermined' : 'pass';
+      state[state.result] += 1;
     }
   }
 
   return {
     faults,
-    setPower(on) {
-      if (on === state.power) return;
-      state.power = on;
-      state.warming = on;
+    setPower(on, time) {
+      if (on === state.on) return;
+      state.on = on;
+      if (on) {
+        state.startTime = time;
+        state.endTime = null;
+      } else {
+        state.endTime = time;
+      }
     },
     setFault(name) {
       if (name !== null && !faults[name]) throw new Error(`"${equipment.id}"에 이상 상황 "${name}"이(가) 없습니다.`);
       state.fault = name;
     },
-    advance(seconds) {
+    advance(seconds, time) {
+      state.startTime ??= time;
       for (let left = seconds; left > 0; left -= MAX_STEP) step(Math.min(left, MAX_STEP));
     },
     message(time) {
+      const known = standard(state, profile, faults[state.fault]);
       const values = {};
       for (const item of equipment.data) {
-        if (item.type === 'number') values[item.key] = display(item, shown[item.key]);
-        else if (item.type === 'boolean') values[item.key] = state.power;
-        else if (item.type === 'enum') values[item.key] = item.options.some(o => o.value === state.status) ? state.status : item.options[0].value;
-        else values[item.key] = '';
+        if (item.key in known) values[item.key] = known[item.key];
+        else if (item.key in shown) values[item.key] = round(item, shown[item.key]);
+        else values[item.key] = null; // 흉내 낼 방법을 모르는 항목
       }
       return { equipmentId: equipment.id, time: new Date(time).toISOString(), values };
     },
   };
 }
 
-/* 프로필이 없는 설비는 정상 범위 가운데 값으로 움직인다 */
-function guess({ unit, min, max }) {
-  const set = min !== undefined && max !== undefined ? (min + max) / 2 : min !== undefined ? min * 1.2 : max !== undefined ? max * 0.8 : 50;
-  return { kind: unit === '℃' ? 'heat' : 'steady', set, noise: Math.abs(set) * 0.005 };
+/* 설비리스트의 공통 속성과 비전 속성 */
+function standard(state, profile, fault) {
+  return {
+    is_on: state.on,
+    start_time: toIso(state.startTime),
+    end_time: toIso(state.endTime),
+    operating_time: Math.floor(state.operating),
+    idle_time: Math.floor(state.idle),
+    idle_count: profile.idleLimit,
+    vision_status: fault?.visionStatus ?? (state.on ? 'run' : 'stop'),
+    vision_result: state.result,
+    vision_success_count: state.pass,
+    vision_failure_count: state.fail,
+    vision_total_count: state.pass + state.fail + state.undetermined,
+  };
 }
 
-const order = kind => ['heat', 'steady', 'speed', 'counter', 'reject'].indexOf(kind);
+const toIso = time => time === null ? null : new Date(time).toISOString();
 
-/* 수량은 내림해서 다 만든 것만 센다. 나머지는 표시 자릿수보다 한 자리 더 보낸다 */
-function display({ decimals = 2 }, value) {
-  return decimals === 0 ? Math.floor(value) : Number(value.toFixed(decimals + 1));
+/* 프로필이 없는 항목은 정상 범위 가운데 값으로 움직인다 */
+function guess({ unit, min, max }) {
+  const set = min !== undefined && max !== undefined ? (min + max) / 2 : min !== undefined ? min * 1.2 : max !== undefined ? max * 0.8 : 50;
+  return { set, noise: Math.abs(set) * 0.005, heat: unit === '℃' };
+}
+
+/* number는 표시 자릿수보다 한 자리 더 보낸다 */
+function round({ type, decimals = 2 }, value) {
+  return type === 'integer' ? Math.round(value) : Number(value.toFixed(decimals + 1));
 }
 
 function createRandom(seed) {

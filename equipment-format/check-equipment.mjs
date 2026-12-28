@@ -11,13 +11,15 @@ export function readGlbNames(glb) {
   return { animations: names(gltf.animations), materials: names(gltf.materials), nodes: names(gltf.nodes) };
 }
 
-/** 문제를 설명하는 문장 배열을 돌려준다. 문제가 없으면 빈 배열이다. */
+const isNumeric = item => item?.type === 'number' || item?.type === 'integer';
+
+/** 문제를 설명하는 문장 배열을 돌려준다. 문제가 없으면 빈 배열이다. glbNames가 null이면 GLB 이름은 확인하지 않는다. */
 export function checkEquipment(equipment, glbNames) {
   const errors = [];
   const items = new Map();
 
   const requireName = (kind, label, name, where) => {
-    if (!glbNames[kind].includes(name)) errors.push(`${where}: GLB에 ${label} "${name}"이(가) 없습니다.`);
+    if (glbNames && !glbNames[kind].includes(name)) errors.push(`${where}: GLB에 ${label} "${name}"이(가) 없습니다.`);
   };
 
   equipment.data.forEach((item, i) => {
@@ -40,17 +42,18 @@ export function checkEquipment(equipment, glbNames) {
       if (item.min === undefined && item.max === undefined) errors.push(`${where}: "${key}"에 min이나 max가 없습니다.`);
       return;
     }
-    const expected = item.type === 'enum' ? 'string' : item.type;
+    if (item.type === 'datetime') return errors.push(`${where}: datetime 항목은 조건에 쓸 수 없습니다.`);
+    const expected = item.type === 'enum' ? 'string' : isNumeric(item) ? 'number' : item.type;
     if (typeof value !== expected) errors.push(`${where}: "${key}"은(는) ${item.type} 타입인데 비교 값이 ${JSON.stringify(value)}입니다.`);
     else if (item.type === 'enum' && !item.options.some(option => option.value === value)) errors.push(`${where}: "${key}"의 options에 "${value}"이(가) 없습니다.`);
-    if (item.type !== 'number' && op !== '==' && op !== '!=') errors.push(`${where}: ${op} 비교는 number에만 쓸 수 있습니다.`);
+    if (!isNumeric(item) && op !== '==' && op !== '!=') errors.push(`${where}: ${op} 비교는 number와 integer에만 쓸 수 있습니다.`);
   }
 
   function checkAction(action, where) {
     if (action.type === 'playAnimation') {
       requireName('animations', '애니메이션', action.name, where);
       const key = action.speed?.key;
-      if (key && items.get(key)?.type !== 'number') errors.push(`${where}.speed: "${key}"은(는) data의 number 항목이 아닙니다.`);
+      if (key && !isNumeric(items.get(key))) errors.push(`${where}.speed: "${key}"은(는) data의 number나 integer 항목이 아닙니다.`);
     } else if (action.type === 'setColor') {
       requireName('materials', '재질', action.material, where);
     } else if (action.type === 'setVisible') {

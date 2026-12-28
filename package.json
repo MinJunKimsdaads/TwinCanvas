@@ -13,7 +13,7 @@
     "src",
     "equipment-format/*.mjs",
     "equipment-format/mock",
-    "equipment-format/equipment.schema.json"
+    "equipment-format/*.json"
   ],
   "sideEffects": false,
   "scripts": {

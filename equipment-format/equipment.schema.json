@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "version": { "const": 1, "description": "형식 버전" },
-    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "설비 고유 ID. 실시간 메시지의 equipmentId와 같다" },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9]+([-_][A-Za-z0-9]+)*$", "description": "설비 고유 ID. 실시간 메시지의 equipmentId와 같다" },
     "name": { "type": "string", "minLength": 1, "description": "화면에 보이는 이름" },
     "model": {
       "type": "object",
@@ -46,7 +46,7 @@
   "definitions": {
     "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
     "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-    "key": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
+    "key": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" },
     "dataItem": {
       "type": "object",
       "additionalProperties": false,
@@ -54,7 +54,7 @@
       "properties": {
         "key": { "$ref": "#/definitions/key", "description": "실시간 메시지 values의 키" },
         "name": { "type": "string", "minLength": 1 },
-        "type": { "enum": ["boolean", "number", "enum", "string"] },
+        "type": { "enum": ["boolean", "number", "integer", "datetime", "enum", "string"] },
         "unit": { "type": "string" },
         "min": { "type": "number", "description": "정상 범위의 최솟값" },
         "max": { "type": "number", "description": "정상 범위의 최댓값" },
@@ -73,7 +73,8 @@
       },
       "allOf": [
         { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["options"] }, "else": { "not": { "required": ["options"] } } },
-        { "if": { "properties": { "type": { "const": "number" } } }, "else": { "not": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }, { "required": ["unit"] }, { "required": ["decimals"] }] } } }
+        { "if": { "properties": { "type": { "enum": ["number", "integer"] } } }, "else": { "not": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }, { "required": ["unit"] }] } } },
+        { "if": { "properties": { "type": { "const": "number" } } }, "else": { "not": { "required": ["decimals"] } } }
       ]
     },
     "condition": {

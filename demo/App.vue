@@ -1,14 +1,15 @@
 <script setup>
 import { computed, onUnmounted, reactive, ref } from 'vue';
 import rotary from '../equipment-format/examples/rotary-01.json';
+import sterilizer from '../equipment-format/examples/sterilizer-01.json';
 import stick from '../equipment-format/examples/stick-01.json';
+import tank from '../equipment-format/examples/tank-01.json';
 import { createMockSource } from '../equipment-format/mock/mock-source.mjs';
 import { formatValue, isOutOfRange } from '../src/index.js';
 import EquipmentTab from './EquipmentTab.vue';
 
-// GLB가 아직 없는 설비
-const tubular = { ...stick, id: 'tubular-01', name: '튜블라 포장기 1호 (모델 없음)', model: { url: 'tubular.glb' } };
-const equipments = [stick, rotary, tubular];
+// 살균기와 탱크는 GLB가 아직 없다
+const equipments = [stick, rotary, sterilizer, tank];
 
 const source = createMockSource(equipments);
 const latest = reactive({});
@@ -27,7 +28,7 @@ const faults = computed(() => source.faults(selected.value.id));
   <div class="page">
     <nav>
       <button v-for="e in equipments" :key="e.id" :class="{ on: e === selected }" @click="selected = e">
-        {{ e.name }}<small>{{ formatValue(e.data[1], latest[e.id]?.status) }}</small>
+        {{ e.name }}<small>{{ latest[e.id]?.is_on ? '가동' : '정지' }}</small>
       </button>
       <button @click="show3d = !show3d">{{ show3d ? '다른 탭으로 이동' : '3D 탭으로 돌아오기' }}</button>
     </nav>
@@ -45,7 +46,7 @@ const faults = computed(() => source.faults(selected.value.id));
           <dd :class="{ bad: isOutOfRange(item, values[item.key]) }">{{ formatValue(item, values[item.key]) }}</dd>
         </template>
       </dl>
-      <button @click="source.setPower(selected.id, !values.power)">전원 {{ values.power ? '끄기' : '켜기' }}</button>
+      <button @click="source.setPower(selected.id, !values.is_on)">{{ values.is_on ? '정지하기' : '가동하기' }}</button>
       <button v-for="f in faults" :key="f.name" @click="source.setFault(selected.id, f.name)">{{ f.label }}</button>
       <button @click="source.setFault(selected.id, null)">정상 복귀</button>
     </aside>
@@ -54,7 +55,7 @@ const faults = computed(() => source.faults(selected.value.id));
 
 <style>
 body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #2b333b; }
-.page { display: grid; grid-template-columns: 220px minmax(0, 1fr) 260px; height: 100vh; }
+.page { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; height: 100vh; }
 nav, aside { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow: auto; }
 main { min-height: 0; }
 h1 { margin: 0; font-size: 16px; }
