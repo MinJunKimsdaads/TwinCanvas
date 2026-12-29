@@ -25,6 +25,7 @@ onUnmounted(() => { unsubscribe(); source.stop(); });
 const status = ref('');
 // GitHub Pages처럼 하위 경로에 올려도 모델을 찾도록 배포 경로를 붙인다
 const modelBase = `${import.meta.env.BASE_URL}factoryEquipment/`;
+const licenses = `${import.meta.env.BASE_URL}open-source-licenses.txt`; // 빌드할 때 만들어진다
 const values = computed(() => latest[selected.value.id] ?? {});
 const faults = computed(() => source.faults(selected.value.id));
 const minutes = ref(30);
@@ -80,14 +81,17 @@ function setFault(name) {
       </div>
       <TimeChart v-for="c in charts" :key="`${selected.id}-${c.id}`" :chart="c" :as-table="asTable" />
     </div>
+    <footer>© 2026 MinJun Kim <a :href="licenses" target="_blank">오픈소스 라이선스</a></footer>
   </div>
 </template>
 
 <style>
 body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #2b333b; }
-.page { display: grid; grid-template: "nav main aside" minmax(0, 1fr) "nav charts aside" 46vh / 220px minmax(0, 1fr) 320px; height: 100vh; }
+.page { display: grid; grid-template: "nav main aside" minmax(0, 1fr) "nav charts aside" 46vh "footer footer footer" auto / 220px minmax(0, 1fr) 320px; height: 100vh; }
 nav { grid-area: nav; }
 aside { grid-area: aside; }
+footer { grid-area: footer; display: flex; gap: 12px; padding: 6px 16px; border-top: 1px solid #e1e5e9; color: #5c6670; font-size: 12px; }
+footer a { color: inherit; }
 nav, aside { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow: auto; }
 main { grid-area: main; min-height: 0; }
 .charts { grid-area: charts; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-content: start; gap: 12px; padding: 12px; overflow: auto; border-top: 1px solid #e1e5e9; background: #f7f8fa; }
@@ -117,5 +121,5 @@ small { display: block; color: #5c6670; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 8px 0; }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 .bad { color: #d8231c; font-weight: 600; }
-@media (max-width: 800px) { .page { grid-template: "nav" auto "main" 60vh "aside" auto "charts" auto / minmax(0, 1fr); height: auto; } }
+@media (max-width: 800px) { .page { grid-template: "nav" auto "main" 60vh "aside" auto "charts" auto "footer" auto / minmax(0, 1fr); height: auto; } }
 </style>

@@ -68,3 +68,9 @@ npm test
 ```
 
 라이브러리는 빌드하지 않고 `src`를 그대로 내보냅니다. `demo/`와 `public/`은 확인용이며 설치되는 파일에는 들어가지 않습니다.
+
+## 라이선스
+
+Copyright (c) 2026 MinJun Kim. All rights reserved. 허락 없이 사용하거나 배포할 수 없습니다. 자세한 내용은 [LICENSE](LICENSE)에 있습니다.
+
+Three.js와 Vue는 MIT 라이선스이며, 데모를 빌드하면 고지 전문이 `open-source-licenses.txt`로 함께 나옵니다.

@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "TwinCanvas 설비 JSON을 읽어 3D로 보여 주는 라이브러리",
   "private": true,
+  "author": "MinJun Kim",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
     ".": "./src/index.js",
