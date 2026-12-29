@@ -1,22 +1,18 @@
 <script setup>
 import { computed, onUnmounted, reactive, ref } from 'vue';
-import rotary from '../equipment-format/examples/rotary-01.json';
-import sterilizer from '../equipment-format/examples/sterilizer-01.json';
-import stick from '../equipment-format/examples/stick-01.json';
-import tank from '../equipment-format/examples/tank-01.json';
 import { createMockSource } from '../equipment-format/mock/mock-source.mjs';
 import { formatValue, isOutOfRange } from '../src/index.js';
 import { TwinCanvasView } from '../src/vue.js';
+import { groups, profiles } from './equipments.js';
 
-const equipments = [stick, rotary, sterilizer, tank];
-
-const source = createMockSource(equipments);
+const equipments = groups.flatMap(group => group.items.map(item => item.equipment));
+const source = createMockSource(equipments, { profiles });
 const latest = reactive({});
 const unsubscribe = source.subscribe(({ equipmentId, values }) => { latest[equipmentId] = values; });
 source.start();
 onUnmounted(() => { unsubscribe(); source.stop(); });
 
-const selected = ref(stick);
+const selected = ref(equipments[0]);
 const status = ref('');
 // GitHub Pages처럼 하위 경로에 올려도 모델을 찾도록 배포 경로를 붙인다
 const modelBase = `${import.meta.env.BASE_URL}factoryEquipment/`;
@@ -27,9 +23,12 @@ const faults = computed(() => source.faults(selected.value.id));
 <template>
   <div class="page">
     <nav>
-      <button v-for="e in equipments" :key="e.id" :class="{ on: e === selected }" @click="selected = e">
-        {{ e.name }}<small>{{ latest[e.id]?.is_on ? '가동' : '정지' }}</small>
-      </button>
+      <section v-for="group in groups" :key="group.name">
+        <h2>{{ group.name }}</h2>
+        <button v-for="{ label, equipment: e } in group.items" :key="e.id" :class="{ on: e.id === selected.id }" @click="selected = e">
+          {{ label }}<small>{{ latest[e.id]?.is_on ? '가동' : '정지' }}</small>
+        </button>
+      </section>
     </nav>
     <main>
       <TwinCanvasView :equipment="selected" :values="values" :model-base="modelBase" @status="status = $event.state" />
@@ -55,7 +54,10 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #2b333b; }
 .page { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; height: 100vh; }
 nav, aside { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow: auto; }
 main { min-height: 0; }
+section { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+section button { flex: 1 0 auto; }
 h1 { margin: 0; font-size: 16px; }
+h2 { flex-basis: 100%; margin: 0; font-size: 13px; }
 p { margin: 0; }
 button { padding: 8px 10px; border: 1px solid #c5ccd3; border-radius: 6px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
 button.on { border-color: #1f6feb; background: #eaf2ff; }

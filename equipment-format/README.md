@@ -6,7 +6,7 @@ TwinCanvas가 내보내고 TwinCanvasView가 읽는 파일입니다. 설비 한 
 |---|---|
 | `equipment.schema.json` | 형식 정의. VS Code가 `$schema`를 읽어 자동 완성과 오류 표시를 해 줍니다 |
 | `attribute-sets.json` | 설비리스트의 공통·탱크·비전 속성을 `data` 형식으로 옮긴 것 |
-| `examples/` | 스틱충전기, 로터리 포장기, 살균기, 탱크 예시와 GLB |
+| `examples/` | 스틱충전기, 로터리 포장기, 살균기, 탱크, 컨베이어벨트 예시와 GLB |
 | `check-equipment.mjs` | GLB에 있는 이름 목록 읽기, JSON이 없는 이름을 가리키는지 확인 |
 | `check.mjs` | 위 확인을 터미널에서 실행 |
 | `mock/mock-source.mjs` | 가상 데이터 생성기 |
@@ -43,6 +43,7 @@ TwinCanvas가 내보내고 TwinCanvasView가 읽는 파일입니다. 설비 한 
 |---|---|
 | 탱크 | `common` + `tank` |
 | 살균기, 스틱충전기, 로터리 | `common` + `vision` |
+| 컨베이어벨트 | `common` + `belt_speed`(임시) |
 
 - `is_off`는 `is_on`의 반대라서 넣지 않았습니다.
 - `idle_count`는 실제로 멈춘 횟수가 아니라 **허용 한도**입니다.
@@ -53,6 +54,7 @@ TwinCanvas가 내보내고 TwinCanvasView가 읽는 파일입니다. 설비 한 
 
 | 항목 | 임시 기준 |
 |---|---|
+| `belt_speed` | 벨트 속도(m/min). 설비리스트에 없어 임시로 정한 항목 |
 | `vision_status` | `run` 가동, `idle` 대기, `stop` 정지, `error` 오류, `disconnected` 통신 끊김 |
 | `vision_result` | `pass` 합격, `fail` 불합격, `undetermined` 판정 불가 |
 | `vision_success_count` | 합격 횟수 |

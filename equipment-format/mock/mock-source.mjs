@@ -108,11 +108,11 @@ function createMachine(equipment, customProfile, random) {
     if (state.on) state.operating += dt;
     else state.idle += dt;
 
-    for (const { item: { key }, set, noise, heat } of analogs) {
-      const goal = heat && !state.on ? AMBIENT : fault?.set?.[key] ?? set;
+    for (const { item: { key }, set, noise, heat, off } of analogs) {
+      const goal = !state.on && heat ? AMBIENT : !state.on && off !== undefined ? off : fault?.set?.[key] ?? set;
       const tau = heat ? (state.on ? HEAT_UP : COOL_DOWN) : SETTLE;
       exact[key] = goal + (exact[key] - goal) * Math.exp(-dt / tau);
-      shown[key] = Math.max(0, exact[key] + (random() + random() - 1) * noise);
+      shown[key] = Math.max(0, exact[key] + (!state.on && off !== undefined ? 0 : (random() + random() - 1) * noise));
     }
 
     if (!state.on || fault?.visionStatus) return;

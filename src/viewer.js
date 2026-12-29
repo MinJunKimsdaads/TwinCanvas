@@ -1,7 +1,7 @@
 /* 화면, 카메라, 조명을 맡고 설비 한 대를 보여 준다. 데이터가 어디서 오는지는 모른다. */
 import {
-  CircleGeometry, Color, DirectionalLight, Mesh, MeshBasicMaterial, PerspectiveCamera,
-  PMREMGenerator, Scene, ShadowMaterial, WebGLRenderer,
+  Box3, CircleGeometry, Color, DirectionalLight, Mesh, MeshBasicMaterial, PerspectiveCamera,
+  PMREMGenerator, Scene, ShadowMaterial, Sphere, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -11,6 +11,7 @@ import { fetchModel, modelUrl } from './model-file.js';
 
 const FORMAT_VERSION = 1;
 const FLOOR_RADIUS = 6; // m
+const LIGHT_DIRECTION = new Vector3(4, 8, 5).normalize();
 const MAX_STEP = 0.1; // 멈췄다 돌아왔을 때 애니메이션이 건너뛰지 않게 하는 한 프레임 최대 시간(초)
 
 /**
@@ -53,10 +54,8 @@ export function createTwinCanvasView(container, { modelBase, labels = true, onSt
   scene.environmentIntensity = 0.7;
 
   const light = new DirectionalLight('#ffffff', 2);
-  light.position.set(4, 8, 5);
   light.castShadow = true;
   light.shadow.mapSize.set(2048, 2048);
-  Object.assign(light.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 25 });
   light.shadow.normalBias = 0.02;
 
   const floorGeometry = new CircleGeometry(FLOOR_RADIUS, 96).rotateX(-Math.PI / 2);
@@ -65,7 +64,7 @@ export function createTwinCanvasView(container, { modelBase, labels = true, onSt
   const shadow = new Mesh(floorGeometry, new ShadowMaterial({ opacity: 0.22 }));
   shadow.position.y = -0.005;
   shadow.receiveShadow = true;
-  scene.add(light, floor, shadow);
+  scene.add(light, light.target, floor, shadow);
 
   const camera = new PerspectiveCamera(30, 1, 0.05, 200);
   camera.position.set(4, 3, 7);
@@ -116,6 +115,16 @@ export function createTwinCanvasView(container, { modelBase, labels = true, onSt
     floor.material.color.set(floorColor);
     const { r, g, b } = new Color(background).convertLinearToSRGB();
     notice.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 0.5 ? '#2b333b' : '#f4f6f8';
+  }
+
+  /* 그림자가 잘리지 않도록 조명 범위를 모델 크기에 맞춘다 */
+  function fitLight(object) {
+    const { center, radius } = new Box3().setFromObject(object).getBoundingSphere(new Sphere());
+    const r = Math.max(radius, 0.1);
+    light.target.position.copy(center);
+    light.position.copy(center).addScaledVector(LIGHT_DIRECTION, r * 2);
+    Object.assign(light.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: r * 0.5, far: r * 6 });
+    light.shadow.camera.updateProjectionMatrix();
   }
 
   function render(time) {
@@ -184,6 +193,7 @@ export function createTwinCanvasView(container, { modelBase, labels = true, onSt
         machine = next;
         machine.apply(values);
         scene.add(machine.object);
+        fitLight(machine.object);
         return setStatus({ state: 'ready', url });
       } catch (error) {
         if (signal.aborted) return null;
