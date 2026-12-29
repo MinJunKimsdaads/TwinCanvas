@@ -1,23 +1,35 @@
 <script setup>
-import { computed, onUnmounted, reactive, ref } from 'vue';
+import { computed, onUnmounted, reactive, ref, shallowRef } from 'vue';
 import { createMockSource } from '../equipment-format/mock/mock-source.mjs';
 import { formatValue, isOutOfRange } from '../src/index.js';
 import { TwinCanvasView } from '../src/vue.js';
 import { groups, profiles } from './equipments.js';
+import { chartsFor, createHistory, sampleEvents } from './history.js';
+import TimeChart from './TimeChart.vue';
 
 const equipments = groups.flatMap(group => group.items.map(item => item.equipment));
 const source = createMockSource(equipments, { profiles });
+const selected = ref(equipments[0]);
 const latest = reactive({});
-const unsubscribe = source.subscribe(({ equipmentId, values }) => { latest[equipmentId] = values; });
+const history = createHistory();
+const updated = shallowRef(0); // 고른 설비의 기록이 늘면 차트를 다시 그린다
+source.history({ minutes: 70, events: sampleEvents(equipments.map(e => e.id), source.faults) }).forEach(history.add);
+const unsubscribe = source.subscribe(message => {
+  latest[message.equipmentId] = message.values;
+  history.add(message);
+  if (message.equipmentId === selected.value.id) updated.value += 1;
+});
 source.start();
 onUnmounted(() => { unsubscribe(); source.stop(); });
 
-const selected = ref(equipments[0]);
 const status = ref('');
 // GitHub Pages처럼 하위 경로에 올려도 모델을 찾도록 배포 경로를 붙인다
 const modelBase = `${import.meta.env.BASE_URL}factoryEquipment/`;
 const values = computed(() => latest[selected.value.id] ?? {});
 const faults = computed(() => source.faults(selected.value.id));
+const minutes = ref(30);
+const asTable = ref(false);
+const charts = computed(() => (updated.value, chartsFor(selected.value, history.rows(selected.value.id), minutes.value)));
 const activeFaults = reactive({}); // 설비별로 지금 일으킨 이상 상황
 
 function setFault(name) {
@@ -60,14 +72,29 @@ function setFault(name) {
         <button class="reset" :disabled="!activeFaults[selected.id]" @click="setFault(null)">정상 복귀</button>
       </div>
     </aside>
+    <div class="charts">
+      <div class="tools">
+        <h2>속성 차트 <small>가상 데이터</small></h2>
+        <button v-for="m in [10, 30, 60]" :key="m" :class="{ on: minutes === m }" :aria-pressed="minutes === m" @click="minutes = m">{{ m === 60 ? '1시간' : `${m}분` }}</button>
+        <button :class="{ on: asTable }" :aria-pressed="asTable" @click="asTable = !asTable">표로 보기</button>
+      </div>
+      <TimeChart v-for="c in charts" :key="`${selected.id}-${c.id}`" :chart="c" :as-table="asTable" />
+    </div>
   </div>
 </template>
 
 <style>
 body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #2b333b; }
-.page { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; height: 100vh; }
+.page { display: grid; grid-template: "nav main aside" minmax(0, 1fr) "nav charts aside" 46vh / 220px minmax(0, 1fr) 320px; height: 100vh; }
+nav { grid-area: nav; }
+aside { grid-area: aside; }
 nav, aside { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow: auto; }
-main { min-height: 0; }
+main { grid-area: main; min-height: 0; }
+.charts { grid-area: charts; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-content: start; gap: 12px; padding: 12px; overflow: auto; border-top: 1px solid #e1e5e9; background: #f7f8fa; }
+.tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tools h2 { flex: 1 0 auto; }
+.tools small { display: inline; margin-left: 4px; font-weight: 400; }
+.tools button { padding: 4px 10px; }
 section { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 section button { flex: 1 0 auto; }
 h1 { margin: 0; font-size: 16px; }
@@ -90,5 +117,5 @@ small { display: block; color: #5c6670; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 8px 0; }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 .bad { color: #d8231c; font-weight: 600; }
-@media (max-width: 800px) { .page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 60vh auto; height: auto; } }
+@media (max-width: 800px) { .page { grid-template: "nav" auto "main" 60vh "aside" auto "charts" auto / minmax(0, 1fr); height: auto; } }
 </style>
