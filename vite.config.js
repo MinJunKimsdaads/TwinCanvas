@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue';
 // 데모에 함께 묶이는 라이브러리의 라이선스 고지. 모두 고지 전문을 같이 배포해야 한다
 const bundled = {
   three: ['LICENSE'], vue: ['LICENSE'], echarts: ['NOTICE', 'LICENSE', 'licenses/LICENSE-d3'], zrender: ['LICENSE'], tslib: ['LICENSE.txt'],
+  '@fontsource/ibm-plex-sans-kr': ['LICENSE'],
 };
 const openSource = {
   name: 'open-source-licenses',

@@ -1,18 +1,16 @@
 <script setup>
 /* 속성 차트 카드 하나: 이력 띠(bands), 선(lines), 막대(columns) */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { graphic, init } from './echarts.js';
+import { init } from './echarts.js';
 import { formatDuration, MINUTE, ticks } from './history.js';
 
 const props = defineProps({ chart: { type: Object, required: true }, asTable: Boolean });
 
-const INK = '#2b333b', MUTED = '#5c6670', GRID = '#edf0f3', AXIS = '#c9d0d7';
-const FONT = 'system-ui, sans-serif';
+const MUTED = '#56606a', GRID = '#e8ecf0', AXIS = '#b9c2cb';
+const FONT = '"IBM Plex Sans KR", system-ui, sans-serif';
 const plot = ref(null);
-const ring = ref(null);
 const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let view = null;
-let ringView = null;
 let observer = null;
 let index = null; // 키보드로 보고 있는 자리
 
@@ -22,20 +20,19 @@ const flat = computed(() => kind.value === 'bands'
   ? props.chart.bands.flatMap((band, row) => band.segments.map(s => ({ ...s, row, band, state: band.states[s.value] ?? { label: '-', color: '#6b7580' } }))) : []);
 const legend = computed(() => [...new Map(flat.value.map(s => [s.state.label, s.state])).values()]);
 const shareTotal = computed(() => (props.chart.share || []).reduce((sum, s) => sum + s.seconds, 0));
-const percent = computed(() => shareTotal.value ? Math.round(props.chart.share[0].seconds / shareTotal.value * 100) : 0);
-// 카드 위에 크게 보일 값: 선은 지금 값, 막대는 기간 합계
+// 카드 위에 크게 보일 값: 이력은 가동률과 멈춤, 선은 지금 값, 막대는 기간 합계
 const figures = computed(() => {
   if (kind.value === 'columns') return props.chart.totals.map(([name, value]) => ({ name, value }));
-  if (kind.value !== 'lines') return [];
+  if (kind.value === 'bands') {
+    const [on, off] = props.chart.share || [];
+    return [
+      ...(shareTotal.value ? [{ name: '가동률', value: `${Math.round(on.seconds / shareTotal.value * 100)}%` }, { name: '누적 가동', value: formatDuration(on.seconds) }, { name: '누적 비가동', value: formatDuration(off.seconds) }] : []),
+      ...props.chart.totals.map(([name, value]) => ({ name, value })),
+    ];
+  }
   const last = props.chart.points.at(-1);
   return props.chart.series.map((s, i) => ({ name: props.chart.series.length > 1 ? s.name : '지금', color: props.chart.series.length > 1 ? s.color : null, value: last ? s.format(last.v[i]) : '-' }));
 });
-
-const fade = (color, from, to) => new graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: alpha(color, from) }, { offset: 1, color: alpha(color, to) }]);
-function alpha(hex, opacity) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${n >> 16}, ${n >> 8 & 255}, ${n & 255}, ${opacity})`;
-}
 
 /* 이름과 값은 데이터에서 오므로 HTML 문자열이 아니라 글자로 넣는다 */
 function tipContent(title, rows) {
@@ -55,8 +52,8 @@ function tipContent(title, rows) {
 }
 
 const tooltip = {
-  confine: true, transitionDuration: 0.1, backgroundColor: 'rgba(29, 36, 43, 0.94)', borderWidth: 0, padding: [8, 11],
-  textStyle: { color: '#d5dbe1', fontSize: 12, fontFamily: FONT }, extraCssText: 'border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 28, 36, 0.22);',
+  confine: true, transitionDuration: 0.1, backgroundColor: '#1d242b', borderWidth: 0, padding: [8, 11],
+  textStyle: { color: '#d5dbe1', fontSize: 12, fontFamily: FONT }, extraCssText: 'border-radius: 6px; box-shadow: 0 4px 12px rgba(20, 28, 36, 0.18);',
 };
 const axisLabel = { color: MUTED, fontSize: 11, fontFamily: FONT };
 
@@ -101,22 +98,23 @@ function lineOption({ series, points, start, end }) {
     },
     series: [
       ...series.map((s, i) => ({
-        id: `line${i}`, type: 'line', name: s.name, data: points.map(p => [p.t, p.v[i]]), showSymbol: false, smooth: 0.25, smoothMonotone: 'x',
-        lineStyle: { width: 2.5, color: s.color, cap: 'round', join: 'round' }, itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2 }, symbolSize: 9,
-        areaStyle: { color: fade(s.color, series.length > 1 ? 0.12 : 0.24, 0.01), origin: 'start' }, emphasis: { disabled: true },
+        id: `line${i}`, type: 'line', name: s.name, data: points.map(p => [p.t, p.v[i]]), showSymbol: false,
+        lineStyle: { width: 2, color: s.color, cap: 'round', join: 'round' }, itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2 }, symbolSize: 9,
+        ...(series.length === 1 && { areaStyle: { color: s.color, opacity: 0.1, origin: 'start' } }), emphasis: { disabled: true },
       })),
       {
         id: 'now', type: 'scatter', silent: true, symbolSize: 10, z: 5, tooltip: { show: false }, clip: false,
-        data: last ? series.map((s, i) => ({ value: [last.t, last.v[i]], itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2, shadowBlur: 8, shadowColor: alpha(s.color, 0.6) } })) : [],
+        data: last ? series.map((s, i) => ({ value: [last.t, last.v[i]], itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2 } })) : [],
       },
     ],
   };
 }
 
 function columnOption({ columns, color }) {
+  const every = Math.ceil(50 * columns.length / ((plot.value?.clientWidth || 320) - 62)); // 시각 글자가 붙지 않을 간격
   return {
     grid,
-    xAxis: { type: 'category', data: columns.map(c => clock(c.t0)), axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false }, axisLabel: { ...axisLabel, hideOverlap: true } },
+    xAxis: { type: 'category', data: columns.map(c => clock(c.t0)), axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false }, axisLabel: { ...axisLabel, interval: i => i % every === 0 } },
     yAxis: valueAxis(0, Math.max(4, ...columns.map(c => c.value))),
     tooltip: {
       ...tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(43, 51, 59, 0.06)' } },
@@ -129,7 +127,7 @@ function columnOption({ columns, color }) {
       id: 'columns', type: 'bar', barMaxWidth: 24, barCategoryGap: '28%',
       // 진행 중인 마지막 구간은 아직 다 차지 않았으므로 옅게 그린다
       data: columns.map((c, i) => ({ value: c.value, itemStyle: { opacity: i === columns.length - 1 ? 0.55 : 1 } })),
-      itemStyle: { color: fade(color, 1, 0.72), borderRadius: [4, 4, 0, 0] },
+      itemStyle: { color, borderRadius: [2, 2, 0, 0] },
     }],
   };
 }
@@ -138,7 +136,7 @@ function bandOption({ bands, start, end }) {
   const items = flat.value;
   return {
     grid: { ...grid, left: 38, top: 4 }, xAxis: timeAxis({ start, end }),
-    yAxis: { type: 'category', data: bands.map(b => b.name), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...axisLabel, color: INK } },
+    yAxis: { type: 'category', data: bands.map(b => b.name), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel },
     tooltip: {
       ...tooltip, trigger: 'item',
       formatter: ({ dataIndex }) => {
@@ -150,24 +148,15 @@ function bandOption({ bands, start, end }) {
       id: 'bands', type: 'custom', animation: false, encode: { x: [1, 2], y: 0 }, data: items.map(s => [s.row, s.t0, s.t1]),
       renderItem: ({ dataIndex }, api) => {
         const [x0, y] = api.coord([api.value(1), api.value(0)]), [x1] = api.coord([api.value(2), api.value(0)]);
-        const height = Math.min(26, api.size([0, 1])[1] * 0.62);
+        const height = Math.min(22, api.size([0, 1])[1] * 0.7);
         return {
-          type: 'rect', shape: { x: x0, y: y - height / 2, width: Math.max(2, x1 - x0 - 2), height, r: 5 },
-          style: { fill: fade(items[dataIndex].state.color, 0.86, 1) }, emphasis: { style: { opacity: 0.8 } },
+          type: 'rect', shape: { x: x0, y: y - height / 2, width: Math.max(2, x1 - x0 - 2), height, r: 3 },
+          style: { fill: items[dataIndex].state.color }, emphasis: { style: { opacity: 0.8 } },
         };
       },
     }],
   };
 }
-
-const ringOption = share => ({
-  tooltip: { ...tooltip, trigger: 'item', confine: false, formatter: ({ dataIndex }) => tipContent('누적 시간', [{ color: share[dataIndex].color, value: formatDuration(share[dataIndex].seconds), name: share[dataIndex].label }]) },
-  series: [{
-    type: 'pie', radius: ['74%', '98%'], startAngle: 90, label: { show: false }, emphasis: { scale: false }, animation: false,
-    itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
-    data: share.map(s => ({ value: s.seconds, name: s.label, itemStyle: { color: s.color } })),
-  }],
-});
 
 function draw() {
   if (!view) return;
@@ -176,24 +165,22 @@ function draw() {
     animation: motion, animationDuration: 700, animationDurationUpdate: kind.value === 'columns' ? 300 : 0, animationEasing: 'cubicOut',
     aria: { enabled: false }, textStyle: { fontFamily: FONT }, ...option,
   });
-  ringView?.setOption(ringOption(props.chart.share));
 }
 
 function open() {
   if (!plot.value || view) return;
   view = init(plot.value);
-  if (ring.value) ringView = init(ring.value);
-  observer = new ResizeObserver(() => { view?.resize(); ringView?.resize(); draw(); });
+  observer = new ResizeObserver(() => { view?.resize(); draw(); });
   observer.observe(plot.value);
   draw();
 }
 function close() {
   observer?.disconnect();
   view?.dispose();
-  ringView?.dispose();
-  view = ringView = observer = null;
+  view = observer = null;
 }
 onMounted(open);
+document.fonts?.ready.then(draw); // 글꼴이 늦게 오면 캔버스 글자를 다시 그린다
 onBeforeUnmount(close);
 watch(() => props.chart, draw, { flush: 'post' });
 // 표로 바꾸면 그림 자리가 사라지므로 닫고, 돌아오면 다시 연다
@@ -228,8 +215,8 @@ const table = computed(() => {
 
 <template>
   <figure class="chart">
-    <figcaption><b>{{ chart.title }}</b><span>{{ chart.note }}</span></figcaption>
-    <dl v-if="figures.length" class="figures" :class="{ many: figures.length > 2 }">
+    <figcaption><h3>{{ chart.title }}</h3><span>{{ chart.note }}</span></figcaption>
+    <dl class="figures" :class="{ many: kind !== 'bands' && figures.length > 2 }">
       <div v-for="f in figures" :key="f.name"><dt><i v-if="f.color" :style="{ background: f.color }" />{{ f.name }}</dt><dd>{{ f.value }}</dd></div>
     </dl>
     <div v-if="asTable" class="table" tabindex="0" role="region" :aria-label="`${chart.title} 표`">
@@ -238,51 +225,43 @@ const table = computed(() => {
         <tbody><tr v-for="(r, i) in table.rows" :key="i"><td v-for="(c, n) in r" :key="n">{{ c }}</td></tr></tbody>
       </table>
     </div>
-    <div v-else class="body">
-      <div class="time">
-        <div
-          ref="plot" class="plot" :class="kind" role="img" tabindex="0" :aria-label="`${chart.title} 차트. 좌우 화살표로 값을 볼 수 있습니다.`"
-          @keydown="key" @blur="blur"
-        />
-        <ul v-if="legend.length" class="legend"><li v-for="l in legend" :key="l.label"><i :style="{ background: l.color }" />{{ l.label }}</li></ul>
-      </div>
-      <div v-if="chart.share" class="share">
-        <div class="ring"><div ref="ring" /><p><b>{{ percent }}%</b>가동률</p></div>
-        <p v-for="s in chart.share" :key="s.label">{{ s.label }} <b>{{ formatDuration(s.seconds) }}</b></p>
-      </div>
+    <div v-else class="time">
+      <div
+        ref="plot" class="plot" :style="kind === 'bands' ? { height: `${chart.bands.length * 30 + 30}px` } : null"
+        role="img" tabindex="0" :aria-label="`${chart.title} 차트. 좌우 화살표로 값을 볼 수 있습니다.`" @keydown="key" @blur="blur"
+      />
+      <ul v-if="legend.length" class="legend"><li v-for="l in legend" :key="l.label"><i :style="{ background: l.color }" />{{ l.label }}</li></ul>
     </div>
   </figure>
 </template>
 
 <style>
-.chart { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 14px 16px 10px; border: 1px solid #e6eaee; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgba(20, 28, 36, 0.04), 0 4px 14px rgba(20, 28, 36, 0.05); }
-.chart figcaption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13px; }
-.chart figcaption span { color: #5c6670; font-size: 12px; }
-.chart .figures { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; }
-.figures dt { color: #5c6670; font-size: 12px; }
-.figures dd { font-size: 20px; font-weight: 650; line-height: 1.25; font-variant-numeric: normal; }
+.chart { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.chart figcaption { display: flex; justify-content: space-between; gap: 8px; }
+.chart figcaption span { color: var(--muted); font-size: 12px; }
+.figures { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 6px 0 8px; }
+.figures dt { color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.figures dd { font-size: 20px; line-height: 28px; font-weight: 500; white-space: nowrap; }
+.figures.many { gap: 4px 14px; }
 .figures.many dd { font-size: 16px; }
-.figures i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
-.body { display: flex; flex: 1; align-items: center; gap: 12px; }
-.time { flex: 1; min-width: 0; }
-.plot { height: 150px; }
-.plot.bands { height: 128px; }
-.wide .plot.bands { height: 104px; }
-.plot:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
-.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0 4px; padding: 0; list-style: none; color: #5c6670; font-size: 12px; }
-.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
-.share { flex: none; color: #5c6670; font-size: 11px; text-align: center; }
-.share b { color: #2b333b; font-weight: 600; }
-.ring { position: relative; width: 92px; height: 92px; margin: 0 auto 6px; }
-.ring > div { width: 100%; height: 100%; }
-.ring p { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.3; pointer-events: none; }
-.ring b { font-size: 20px; }
+.figures i { display: inline-block; width: 10px; height: 2px; margin-right: 5px; vertical-align: middle; }
+.time { min-width: 0; }
+.plot { height: 160px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 0 38px; list-style: none; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
 .tip p { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-.tip b { margin-left: auto; padding-left: 12px; color: #fff; }
-.tip i { width: 10px; height: 3px; border-radius: 2px; }
-.table { max-height: 150px; margin-top: 4px; overflow: auto; }
-.table table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-.table th, .table td { padding: 3px 6px; border-bottom: 1px solid #e1e5e9; text-align: right; white-space: nowrap; }
-.table th { position: sticky; top: 0; background: #fff; }
-.table th:first-child, .table td:first-child { text-align: left; }
+.tip b { margin-left: auto; padding-left: 12px; color: #fff; font-weight: 500; }
+.tip i { width: 10px; height: 2px; }
+.table { flex: 1; max-height: 184px; overflow: auto; scrollbar-width: thin; }
+.table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { padding: 4px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.table th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; }
+.table th:first-child, .table td:first-child { padding-left: 0; text-align: left; }
+@media (min-width: 761px) {
+  .chart.bands { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 40px; }
+  .chart.bands figcaption { grid-column: 1 / -1; }
+  .chart.bands .figures { align-content: start; }
+}
+@media (max-width: 1100px) { .chart.bands .figures { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 4px 28px; } }
+@media (min-width: 1101px) { .chart.bands .figures { gap: 4px 28px; } }
 </style>

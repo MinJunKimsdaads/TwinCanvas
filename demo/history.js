@@ -4,10 +4,11 @@ import { formatValue } from '../src/rules.js';
 export const MINUTE = 60000;
 const KEEP = 70 * MINUTE;
 const STEP = 10000; // 기록 간격. 상태가 바뀐 순간은 더 촘촘히 남긴다
-const COLORS = ['#257de0', '#f47230', '#00b894'];
-const FAIL_COLOR = '#dc3c3d';
-const POWER = { true: { label: '가동', color: '#008a17' }, false: { label: '정지', color: '#6b7580' } };
-const VISION_COLORS = { run: '#008a17', idle: '#fbb315', stop: '#6b7580', error: '#dc3c3d', disconnected: '#f18a59' };
+const COLORS = ['#2370cd', '#f47230', '#00b894'];
+const FAIL_COLOR = '#c4242a';
+// 상태 색은 3D 모델의 경광등(가동 초록, 정지 노랑, 이상 빨강)에 맞춘다
+const POWER = { true: { label: '가동', color: '#4f9f76' }, false: { label: '정지', color: '#d99a1c' } };
+const VISION_COLORS = { run: '#4f9f76', idle: '#a9b4be', stop: '#d99a1c', error: '#c4242a', disconnected: '#56606a' };
 const GROUP_NAMES = { '℃': '온도' };
 // 이력, 비율, 막대로 따로 그리는 숫자 항목
 const NOT_LINES = ['operating_time', 'idle_time', 'idle_count', 'vision_success_count', 'vision_failure_count', 'vision_total_count'];
@@ -92,11 +93,11 @@ export function chartsFor(equipment, rows, minutes) {
       bands.push({ name: '비전', states, segments: segments(rows, 'vision_status', start, end) });
     }
     const stops = bands[0].segments.filter((s, i) => i > 0 && s.value === false).length;
-    const limit = has('idle_count') ? `, 허용 ${now.idle_count}회` : '';
+    const totals = [[has('idle_count') ? `멈춤 (허용 ${now.idle_count}회)` : '멈춤', `${stops}회`]];
     const share = has('operating_time', 'idle_time') && [
       { ...POWER.true, seconds: now.operating_time }, { ...POWER.false, label: '비가동', seconds: now.idle_time },
     ];
-    charts.push({ id: 'state', kind: 'bands', title: '가동 이력', note: `멈춤 ${stops}회${limit}`, start, end, bands, share });
+    charts.push({ id: 'state', kind: 'bands', title: '가동 이력', note: `최근 ${minutes === 60 ? '1시간' : `${minutes}분`}`, totals, start, end, bands, share });
   }
 
   const groups = new Map();

@@ -1,0 +1,26 @@
+/* 데모 화면의 색과 크기. 색은 데이터와 상태에만 쓰고 틀은 옅은 청회색 하나로 둔다. */
+:root {
+  --frame: #edf1f5; --surface: #fff; --raised: #f5f7f9; --active: #dde4eb;
+  --border: #e3e8ed; --rule: #eef1f4; --control: #c9d1d9;
+  --text: #14181c; --muted: #56606a;
+  --accent: #2370cd; --negative: #c4242a;
+  --lamp-green: #18a838; --lamp-yellow: #f0b000; --lamp-red: #d8231c; --lamp-off: #cdd4db;
+  --radius: 8px; --radius-control: 6px; --gap: 16px; --pad: 24px;
+  --font: 'IBM Plex Sans KR', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+::selection { background: #cfe0f6; }
+html { background: var(--frame); scrollbar-color: var(--control) transparent; }
+body { margin: 0; font: 14px/20px var(--font); color: var(--text); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, dl, dd, ul, figure { margin: 0; padding: 0; }
+h1 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+button, select { font: inherit; color: inherit; }
+button { min-height: 32px; padding: 5px 12px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; transition: background-color 0.15s, border-color 0.15s; }
+button:hover:not(:disabled) { background: var(--raised); border-color: #9aa5b0; }
+button:active:not(:disabled) { background: var(--active); }
+button:disabled { border-color: var(--border); color: #69737d; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: inherit; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
