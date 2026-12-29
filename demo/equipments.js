@@ -20,16 +20,28 @@ const tanks = [
   [0.5, 'tank-0.5t.glb', 0.614], [1, 'tank-1t.glb', 0.73], [2, 'tank-2t.glb', 0.888], [3, 'tank.glb', 1],
   [5, 'tank-5t.glb', 1.126], [7, 'tank-7t.glb', 1.214], [14, 'tank-14t.glb', 1.437],
 ].map(([tons, file, zoom]) => {
-  const id = `tank-${tons * 1000}kg`;
-  const base = baseProfiles['tank-01'];
-  profiles[id] = { ...base, values: { ...base.values, weight: { set: tons * 700, noise: tons } } };
   const { position, target, fov } = tank.view.camera;
   const camera = { position: position.map(v => v * zoom), target: target.map(v => v * zoom), fov };
-  return { label: `${tons}톤`, equipment: { ...tank, id, name: `탱크 ${tons}톤`, model: { url: file }, view: { ...tank.view, camera } } };
+  return makeTank(`tank-${tons * 1000}kg`, `탱크 ${tons}톤`, tons, file, camera);
 });
+
+// 반구형은 노드와 재질 이름이 원통형과 같아 규칙을 그대로 쓴다
+const hemiTanks = [
+  [1, [2.13, 1.94, 5.83], [-0.09, 1.34, 0]],
+  [2, [2.56, 2.34, 7.02], [-0.11, 1.61, 0]],
+  [3, [2.86, 2.61, 7.84], [-0.12, 1.8, 0]],
+].map(([tons, position, target]) =>
+  makeTank(`tank-hemi-${tons * 1000}kg`, `반구형 탱크 ${tons}톤`, tons, `tank-hemi-${tons}t.glb`, { position, target, fov: 30 }));
+
+function makeTank(id, name, tons, url, camera) {
+  const base = baseProfiles['tank-01'];
+  profiles[id] = { ...base, values: { ...base.values, weight: { set: tons * 700, noise: tons } } };
+  return { label: `${tons}톤`, equipment: { ...tank, id, name, model: { url }, view: { ...tank.view, camera } } };
+}
 
 export const groups = [
   { name: '스틱충전기', items: sticks },
-  { name: '탱크', items: tanks },
+  { name: '탱크 (원통형)', items: tanks },
+  { name: '탱크 (반구형)', items: hemiTanks },
   { name: '그 밖의 설비', items: [rotary, sterilizer, conveyor].map(equipment => ({ label: equipment.name, equipment })) },
 ];
