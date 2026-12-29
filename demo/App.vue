@@ -79,7 +79,7 @@ function setFault(name) {
         <button v-for="m in [10, 30, 60]" :key="m" :class="{ on: minutes === m }" :aria-pressed="minutes === m" @click="minutes = m">{{ m === 60 ? '1시간' : `${m}분` }}</button>
         <button :class="{ on: asTable }" :aria-pressed="asTable" @click="asTable = !asTable">표로 보기</button>
       </div>
-      <TimeChart v-for="c in charts" :key="`${selected.id}-${c.id}`" :chart="c" :as-table="asTable" />
+      <TimeChart v-for="(c, i) in charts" :key="`${selected.id}-${c.id}`" :class="{ wide: i === 0 && charts.length % 2 }" :chart="c" :as-table="asTable" />
     </div>
     <footer>© 2026 MinJun Kim <a :href="licenses" target="_blank">오픈소스 라이선스</a></footer>
   </div>
@@ -94,7 +94,8 @@ footer { grid-area: footer; display: flex; gap: 12px; padding: 6px 16px; border-
 footer a { color: inherit; }
 nav, aside { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow: auto; }
 main { grid-area: main; min-height: 0; }
-.charts { grid-area: charts; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-content: start; gap: 12px; padding: 12px; overflow: auto; border-top: 1px solid #e1e5e9; background: #f7f8fa; }
+.charts { grid-area: charts; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(max(300px, 40%), 100%), 1fr)); align-content: start; gap: 12px; padding: 12px; overflow: auto; border-top: 1px solid #e1e5e9; background: #f7f8fa; }
+.charts .wide { grid-column: 1 / -1; }
 .tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tools h2 { flex: 1 0 auto; }
 .tools small { display: inline; margin-left: 4px; font-weight: 400; }

@@ -73,4 +73,4 @@ npm test
 
 Copyright (c) 2026 MinJun Kim. All rights reserved. 허락 없이 사용하거나 배포할 수 없습니다. 자세한 내용은 [LICENSE](LICENSE)에 있습니다.
 
-Three.js와 Vue는 MIT 라이선스이며, 데모를 빌드하면 고지 전문이 `open-source-licenses.txt`로 함께 나옵니다.
+Three.js와 Vue는 MIT, 데모의 차트에만 쓰는 Apache ECharts는 Apache 2.0 라이선스입니다. 데모를 빌드하면 고지 전문이 `open-source-licenses.txt`로 함께 나옵니다.

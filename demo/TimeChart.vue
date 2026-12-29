@@ -1,121 +1,224 @@
 <script setup>
-/* 시간축 차트 하나: 이력 띠(bands), 선(lines), 막대(columns) */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+/* 속성 차트 카드 하나: 이력 띠(bands), 선(lines), 막대(columns) */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { graphic, init } from './echarts.js';
 import { formatDuration, MINUTE, ticks } from './history.js';
 
 const props = defineProps({ chart: { type: Object, required: true }, asTable: Boolean });
 
-const HEIGHT = 150, TOP = 10, BOTTOM = 22;
-const box = ref(null);
-const width = ref(320);
-const active = ref(null);
-const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width) width.value = entry.contentRect.width; });
-onMounted(() => observer.observe(box.value));
-onBeforeUnmount(() => observer.disconnect());
+const INK = '#2b333b', MUTED = '#5c6670', GRID = '#edf0f3', AXIS = '#c9d0d7';
+const FONT = 'system-ui, sans-serif';
+const plot = ref(null);
+const ring = ref(null);
+const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let view = null;
+let ringView = null;
+let observer = null;
+let index = null; // 키보드로 보고 있는 자리
 
 const clock = (t, seconds) => new Date(t).toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) });
-const isLines = computed(() => props.chart.kind === 'lines');
-const isBands = computed(() => props.chart.kind === 'bands');
-const left = computed(() => isBands.value ? 34 : 44);
-const right = computed(() => width.value - (isLines.value ? 46 : 6));
-const x = t => left.value + (t - props.chart.start) / (props.chart.end - props.chart.start) * (right.value - left.value);
+const kind = computed(() => props.chart.kind);
+const flat = computed(() => kind.value === 'bands'
+  ? props.chart.bands.flatMap((band, row) => band.segments.map(s => ({ ...s, row, band, state: band.states[s.value] ?? { label: '-', color: '#6b7580' } }))) : []);
+const legend = computed(() => [...new Map(flat.value.map(s => [s.state.label, s.state])).values()]);
+const shareTotal = computed(() => (props.chart.share || []).reduce((sum, s) => sum + s.seconds, 0));
+const percent = computed(() => shareTotal.value ? Math.round(props.chart.share[0].seconds / shareTotal.value * 100) : 0);
+// 카드 위에 크게 보일 값: 선은 지금 값, 막대는 기간 합계
+const figures = computed(() => {
+  if (kind.value === 'columns') return props.chart.totals.map(([name, value]) => ({ name, value }));
+  if (kind.value !== 'lines') return [];
+  const last = props.chart.points.at(-1);
+  return props.chart.series.map((s, i) => ({ name: props.chart.series.length > 1 ? s.name : '지금', color: props.chart.series.length > 1 ? s.color : null, value: last ? s.format(last.v[i]) : '-' }));
+});
 
-const yTicks = computed(() => {
-  if (isBands.value) return [];
-  if (!isLines.value) return ticks(0, Math.max(4, ...props.chart.columns.map(c => c.value)));
-  const all = props.chart.points.flatMap(p => p.v).filter(Number.isFinite);
-  if (!all.length) return [0, 1];
-  let low = Math.min(...all), high = Math.max(...all);
+const fade = (color, from, to) => new graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: alpha(color, from) }, { offset: 1, color: alpha(color, to) }]);
+function alpha(hex, opacity) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${n >> 8 & 255}, ${n & 255}, ${opacity})`;
+}
+
+/* 이름과 값은 데이터에서 오므로 HTML 문자열이 아니라 글자로 넣는다 */
+function tipContent(title, rows) {
+  const box = document.createElement('div');
+  box.className = 'tip';
+  const head = document.createElement('div');
+  head.textContent = title;
+  box.append(head, ...rows.map(({ color, value, name }) => {
+    const row = document.createElement('p'), key = document.createElement('i'), strong = document.createElement('b'), label = document.createElement('span');
+    key.style.background = color ?? 'transparent';
+    strong.textContent = value;
+    label.textContent = name;
+    row.append(key, label, strong);
+    return row;
+  }));
+  return box;
+}
+
+const tooltip = {
+  confine: true, transitionDuration: 0.1, backgroundColor: 'rgba(29, 36, 43, 0.94)', borderWidth: 0, padding: [8, 11],
+  textStyle: { color: '#d5dbe1', fontSize: 12, fontFamily: FONT }, extraCssText: 'border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 28, 36, 0.22);',
+};
+const axisLabel = { color: MUTED, fontSize: 11, fontFamily: FONT };
+
+function timeAxis({ start, end }) {
+  const width = (plot.value?.clientWidth || 320) - 50;
+  const step = [2, 5, 10, 15, 30].map(m => m * MINUTE).find(s => (end - start) / s * 52 <= width) ?? 60 * MINUTE;
+  const values = [];
+  for (let t = Math.ceil(start / step) * step; t <= end; t += step) values.push(t);
+  return {
+    type: 'time', min: start, max: end, axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false }, splitLine: { show: false },
+    axisLabel: { ...axisLabel, customValues: values, formatter: t => clock(t), hideOverlap: true },
+  };
+}
+
+function valueAxis(low, high) {
+  const marks = ticks(low, high);
+  const digits = Math.max(...marks.map(v => (String(v).split('.')[1] ?? '').length));
+  return {
+    type: 'value', min: marks[0], max: marks.at(-1), interval: marks[1] - marks[0],
+    axisLabel: { ...axisLabel, formatter: v => v.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits }) },
+    splitLine: { lineStyle: { color: GRID } },
+  };
+}
+
+const grid = { left: 48, right: 14, top: 12, bottom: 24 };
+
+function lineOption({ series, points, start, end }) {
+  const all = points.flatMap(p => p.v).filter(Number.isFinite);
+  const low = all.length ? Math.min(...all) : 0, high = all.length ? Math.max(...all) : 1;
   // 거의 변하지 않는 값의 작은 흔들림이 크게 보이지 않도록 폭을 넓힌다
   const extra = Math.max(0, (Math.abs(high) * 0.2 || 1) - (high - low)) / 2;
-  return ticks(low >= 0 ? Math.max(0, low - extra) : low - extra, high + extra);
-});
-const digits = computed(() => Math.max(0, ...yTicks.value.map(v => (String(v).split('.')[1] ?? '').length)));
-const tickText = v => v.toLocaleString('ko-KR', { minimumFractionDigits: digits.value });
-const y = v => {
-  const low = yTicks.value[0], high = yTicks.value.at(-1);
-  return TOP + (high - v) / (high - low) * (HEIGHT - TOP - BOTTOM);
-};
-
-const xTicks = computed(() => {
-  const { start, end } = props.chart;
-  const step = [2, 5, 10, 15, 30].map(m => m * MINUTE).find(s => (end - start) / s <= Math.max(2, (right.value - left.value) / 55)) ?? 60 * MINUTE;
-  const result = [];
-  for (let t = Math.ceil(start / step) * step; t <= end; t += step) if (x(t) > left.value + 12 && x(t) < width.value - 16) result.push(t);
-  return result;
-});
-
-const paths = computed(() => props.chart.series.map((_, i) => props.chart.points
-  .filter(p => Number.isFinite(p.v[i]))
-  .map((p, n) => `${n ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v[i]).toFixed(1)}`).join('')));
-const ends = computed(() => {
-  const last = props.chart.points.at(-1);
-  if (!last) return [];
-  const list = props.chart.series.map((s, i) => ({ ...s, value: last.v[i] })).filter(e => Number.isFinite(e.value)).map(e => ({ ...e, y: y(e.value) }));
-  // 끝점이 너무 가까우면 글자가 겹치므로 숨긴다. 값은 말풍선과 표에 있다
-  return list.map(e => ({ ...e, label: list.every(o => o === e || Math.abs(o.y - e.y) >= 13) }));
-});
-
-function columnPath({ t0, t1, value }) {
-  const slot = x(t1) - x(t0), w = Math.min(24, Math.max(2, slot - 2)), x0 = x(t0) + (slot - w) / 2;
-  const base = y(0), h = base - y(value), r = Math.min(4, h, w / 2);
-  return h > 0 ? `M${x0} ${base}V${base - h + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z` : '';
+  const last = points.at(-1);
+  return {
+    grid, xAxis: timeAxis({ start, end }),
+    yAxis: valueAxis(low >= 0 ? Math.max(0, low - extra) : low - extra, high + extra),
+    tooltip: {
+      ...tooltip, trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#8a96a3', type: 'solid' } },
+      formatter: items => {
+        const p = points[items.find(i => i.seriesType === 'line')?.dataIndex];
+        return p ? tipContent(clock(p.t, true), series.map((s, i) => ({ color: s.color, value: s.format(p.v[i]), name: s.name }))) : '';
+      },
+    },
+    series: [
+      ...series.map((s, i) => ({
+        id: `line${i}`, type: 'line', name: s.name, data: points.map(p => [p.t, p.v[i]]), showSymbol: false, smooth: 0.25, smoothMonotone: 'x',
+        lineStyle: { width: 2.5, color: s.color, cap: 'round', join: 'round' }, itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2 }, symbolSize: 9,
+        areaStyle: { color: fade(s.color, series.length > 1 ? 0.12 : 0.24, 0.01), origin: 'start' }, emphasis: { disabled: true },
+      })),
+      {
+        id: 'now', type: 'scatter', silent: true, symbolSize: 10, z: 5, tooltip: { show: false }, clip: false,
+        data: last ? series.map((s, i) => ({ value: [last.t, last.v[i]], itemStyle: { color: s.color, borderColor: '#fff', borderWidth: 2, shadowBlur: 8, shadowColor: alpha(s.color, 0.6) } })) : [],
+      },
+    ],
+  };
 }
 
-const bandY = i => props.chart.bands.length === 1 ? 14 : 4 + i * 30;
-const bandHeight = computed(() => props.chart.bands.length * 30 + (props.chart.bands.length === 1 ? 14 : 4) + BOTTOM);
-const flat = computed(() => isBands.value ? props.chart.bands.flatMap((band, row) => band.segments.map(s => ({ ...s, row, band, state: band.states[s.value] }))) : []);
-const legend = computed(() => {
-  if (isLines.value) return props.chart.series.length > 1 ? props.chart.series.map(s => ({ label: s.name, color: s.color })) : [];
-  if (!isBands.value) return [];
-  const seen = new Map(flat.value.filter(s => s.state).map(s => [s.state.label, s.state]));
-  return [...seen.values()];
-});
-const shareTotal = computed(() => (props.chart.share || []).reduce((sum, s) => sum + s.seconds, 0));
-
-const marks = computed(() => isBands.value ? flat.value : isLines.value ? props.chart.points : props.chart.columns);
-const index = computed(() => active.value === null || !marks.value.length ? null : active.value.t === undefined
-  ? Math.min(active.value.i, marks.value.length - 1) : find(active.value));
-const tip = computed(() => {
-  const m = marks.value[index.value];
-  if (!m) return null;
-  if (isLines.value) return { x: x(m.t), title: clock(m.t, true), rows: props.chart.series.map((s, i) => ({ color: s.color, value: s.format(m.v[i]), name: s.name })) };
-  const range = `${clock(m.t0)}~${clock(m.t1)}`;
-  const middle = (x(m.t0) + x(m.t1)) / 2;
-  if (isBands.value) return { x: middle, title: `${m.band.name} ${range}`, rows: [{ color: m.state?.color, value: m.state?.label ?? '-', name: formatDuration((m.t1 - m.t0) / 1000) }] };
-  return { x: middle, title: range + (index.value === marks.value.length - 1 ? ' (진행 중)' : ''), rows: m.details.map(([name, value]) => ({ value, name })) };
-});
-
-function find({ t, row }) {
-  if (isLines.value) {
-    let best = 0;
-    marks.value.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(marks.value[best].t - t)) best = i; });
-    return best;
-  }
-  const i = marks.value.findIndex(m => (row === undefined || m.row === row) && t >= m.t0 && t < m.t1);
-  return i < 0 ? null : i;
+function columnOption({ columns, color }) {
+  return {
+    grid,
+    xAxis: { type: 'category', data: columns.map(c => clock(c.t0)), axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false }, axisLabel: { ...axisLabel, hideOverlap: true } },
+    yAxis: valueAxis(0, Math.max(4, ...columns.map(c => c.value))),
+    tooltip: {
+      ...tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(43, 51, 59, 0.06)' } },
+      formatter: ([{ dataIndex }]) => {
+        const c = columns[dataIndex];
+        return c ? tipContent(`${clock(c.t0)}~${clock(c.t1)}${dataIndex === columns.length - 1 ? ' (진행 중)' : ''}`, c.details.map(([name, value], i) => ({ color: i ? null : color, value, name }))) : '';
+      },
+    },
+    series: [{
+      id: 'columns', type: 'bar', barMaxWidth: 24, barCategoryGap: '28%',
+      // 진행 중인 마지막 구간은 아직 다 차지 않았으므로 옅게 그린다
+      data: columns.map((c, i) => ({ value: c.value, itemStyle: { opacity: i === columns.length - 1 ? 0.55 : 1 } })),
+      itemStyle: { color: fade(color, 1, 0.72), borderRadius: [4, 4, 0, 0] },
+    }],
+  };
 }
-function point(event) {
-  const rect = box.value.getBoundingClientRect();
-  const px = Math.min(right.value - 0.5, Math.max(left.value, event.clientX - rect.left));
-  const t = props.chart.start + (px - left.value) / (right.value - left.value) * (props.chart.end - props.chart.start);
-  const row = isBands.value ? Math.min(props.chart.bands.length - 1, Math.max(0, Math.floor((event.clientY - rect.top - bandY(0)) / 30))) : undefined;
-  active.value = { t, row };
+
+function bandOption({ bands, start, end }) {
+  const items = flat.value;
+  return {
+    grid: { ...grid, left: 38, top: 4 }, xAxis: timeAxis({ start, end }),
+    yAxis: { type: 'category', data: bands.map(b => b.name), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...axisLabel, color: INK } },
+    tooltip: {
+      ...tooltip, trigger: 'item',
+      formatter: ({ dataIndex }) => {
+        const s = items[dataIndex];
+        return s ? tipContent(`${s.band.name} ${clock(s.t0)}~${clock(s.t1)}`, [{ color: s.state.color, value: formatDuration((s.t1 - s.t0) / 1000), name: s.state.label }]) : '';
+      },
+    },
+    series: [{
+      id: 'bands', type: 'custom', animation: false, encode: { x: [1, 2], y: 0 }, data: items.map(s => [s.row, s.t0, s.t1]),
+      renderItem: ({ dataIndex }, api) => {
+        const [x0, y] = api.coord([api.value(1), api.value(0)]), [x1] = api.coord([api.value(2), api.value(0)]);
+        const height = Math.min(26, api.size([0, 1])[1] * 0.62);
+        return {
+          type: 'rect', shape: { x: x0, y: y - height / 2, width: Math.max(2, x1 - x0 - 2), height, r: 5 },
+          style: { fill: fade(items[dataIndex].state.color, 0.86, 1) }, emphasis: { style: { opacity: 0.8 } },
+        };
+      },
+    }],
+  };
 }
+
+const ringOption = share => ({
+  tooltip: { ...tooltip, trigger: 'item', confine: false, formatter: ({ dataIndex }) => tipContent('누적 시간', [{ color: share[dataIndex].color, value: formatDuration(share[dataIndex].seconds), name: share[dataIndex].label }]) },
+  series: [{
+    type: 'pie', radius: ['74%', '98%'], startAngle: 90, label: { show: false }, emphasis: { scale: false }, animation: false,
+    itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+    data: share.map(s => ({ value: s.seconds, name: s.label, itemStyle: { color: s.color } })),
+  }],
+});
+
+function draw() {
+  if (!view) return;
+  const option = { lines: lineOption, columns: columnOption, bands: bandOption }[kind.value](props.chart);
+  view.setOption({
+    animation: motion, animationDuration: 700, animationDurationUpdate: kind.value === 'columns' ? 300 : 0, animationEasing: 'cubicOut',
+    aria: { enabled: false }, textStyle: { fontFamily: FONT }, ...option,
+  });
+  ringView?.setOption(ringOption(props.chart.share));
+}
+
+function open() {
+  if (!plot.value || view) return;
+  view = init(plot.value);
+  if (ring.value) ringView = init(ring.value);
+  observer = new ResizeObserver(() => { view?.resize(); ringView?.resize(); draw(); });
+  observer.observe(plot.value);
+  draw();
+}
+function close() {
+  observer?.disconnect();
+  view?.dispose();
+  ringView?.dispose();
+  view = ringView = observer = null;
+}
+onMounted(open);
+onBeforeUnmount(close);
+watch(() => props.chart, draw, { flush: 'post' });
+// 표로 바꾸면 그림 자리가 사라지므로 닫고, 돌아오면 다시 연다
+watch(() => props.asTable, () => { close(); open(); }, { flush: 'post' });
+
+function show(i) {
+  index = i;
+  view.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
+}
+const size = () => ({ lines: () => props.chart.points.length, columns: () => props.chart.columns.length, bands: () => flat.value.length })[kind.value]();
 function key(event) {
   const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (!move) return;
   event.preventDefault();
-  active.value = { i: Math.min(marks.value.length - 1, Math.max(0, (index.value ?? marks.value.length) + move)) };
+  show(Math.min(size() - 1, Math.max(0, (index ?? size()) + move)));
 }
-function focus(event) {
-  if (event.target.matches(':focus-visible')) active.value = { i: marks.value.length - 1 };
+function blur() {
+  index = null;
+  view?.dispatchAction({ type: 'hideTip' });
 }
 
 const table = computed(() => {
   const { chart } = props;
-  if (isBands.value) return { head: ['항목', '상태', '시작', '길이'], rows: [...flat.value].sort((a, b) => b.t0 - a.t0).map(s => [s.band.name, s.state?.label ?? '-', clock(s.t0), formatDuration((s.t1 - s.t0) / 1000)]) };
-  if (isLines.value) {
+  if (kind.value === 'bands') return { head: ['항목', '상태', '시작', '길이'], rows: [...flat.value].sort((a, b) => b.t0 - a.t0).map(s => [s.band.name, s.state.label, clock(s.t0), formatDuration((s.t1 - s.t0) / 1000)]) };
+  if (kind.value === 'lines') {
     const every = Math.max(1, Math.ceil(chart.points.length / 12));
     return { head: ['시각', ...chart.series.map(s => s.name)], rows: [...chart.points].reverse().filter((_, i) => i % every === 0).map(p => [clock(p.t), ...p.v.map((v, i) => chart.series[i].format(v))]) };
   }
@@ -126,84 +229,58 @@ const table = computed(() => {
 <template>
   <figure class="chart">
     <figcaption><b>{{ chart.title }}</b><span>{{ chart.note }}</span></figcaption>
-    <ul v-if="legend.length && !asTable" class="legend">
-      <li v-for="l in legend" :key="l.label"><i :class="{ line: isLines }" :style="{ background: l.color }" />{{ l.label }}</li>
-    </ul>
-    <div ref="box" class="plot">
-      <div v-if="asTable" class="table" tabindex="0" role="region" :aria-label="`${chart.title} 표`">
-        <table>
-          <thead><tr><th v-for="h in table.head" :key="h">{{ h }}</th></tr></thead>
-          <tbody><tr v-for="(r, i) in table.rows" :key="i"><td v-for="(c, n) in r" :key="n">{{ c }}</td></tr></tbody>
-        </table>
+    <dl v-if="figures.length" class="figures" :class="{ many: figures.length > 2 }">
+      <div v-for="f in figures" :key="f.name"><dt><i v-if="f.color" :style="{ background: f.color }" />{{ f.name }}</dt><dd>{{ f.value }}</dd></div>
+    </dl>
+    <div v-if="asTable" class="table" tabindex="0" role="region" :aria-label="`${chart.title} 표`">
+      <table>
+        <thead><tr><th v-for="h in table.head" :key="h">{{ h }}</th></tr></thead>
+        <tbody><tr v-for="(r, i) in table.rows" :key="i"><td v-for="(c, n) in r" :key="n">{{ c }}</td></tr></tbody>
+      </table>
+    </div>
+    <div v-else class="body">
+      <div class="time">
+        <div
+          ref="plot" class="plot" :class="kind" role="img" tabindex="0" :aria-label="`${chart.title} 차트. 좌우 화살표로 값을 볼 수 있습니다.`"
+          @keydown="key" @blur="blur"
+        />
+        <ul v-if="legend.length" class="legend"><li v-for="l in legend" :key="l.label"><i :style="{ background: l.color }" />{{ l.label }}</li></ul>
       </div>
-      <svg
-        v-else :width="width" :height="isBands ? bandHeight : HEIGHT" role="img" tabindex="0"
-        :aria-label="`${chart.title} 차트. 좌우 화살표로 값을 볼 수 있습니다.`"
-        @pointermove="point" @pointerdown="point" @pointerleave="active = null" @focus="focus" @blur="active = null" @keydown="key"
-      >
-        <rect :width="width" height="100%" fill="transparent" />
-        <g v-for="v in yTicks" :key="v">
-          <line class="grid" :class="{ base: v === yTicks[0] }" :x1="left" :x2="right" :y1="y(v)" :y2="y(v)" />
-          <text :x="left - 6" :y="y(v) + 4" text-anchor="end">{{ tickText(v) }}</text>
-        </g>
-        <text v-for="t in xTicks" :key="t" :x="x(t)" :y="(isBands ? bandHeight : HEIGHT) - 5" text-anchor="middle">{{ clock(t) }}</text>
-
-        <template v-if="isBands">
-          <text v-for="(b, i) in chart.bands" :key="b.name" x="0" :y="bandY(i) + 15">{{ b.name }}</text>
-          <rect
-            v-for="(s, i) in flat" :key="i" :x="x(s.t0)" :y="bandY(s.row)" :width="Math.max(2, x(s.t1) - x(s.t0) - 2)" height="22" rx="3"
-            :fill="s.state?.color ?? '#6b7580'" :opacity="index === null || index === i ? 1 : 0.55"
-          />
-        </template>
-        <template v-else-if="isLines">
-          <line v-if="tip" class="cursor" :x1="tip.x" :x2="tip.x" :y1="TOP" :y2="HEIGHT - BOTTOM" />
-          <path v-for="(d, i) in paths" :key="i" :d="d" fill="none" :stroke="chart.series[i].color" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-          <g v-for="e in ends" :key="e.name">
-            <circle :cx="right" :cy="e.y" r="4" :fill="e.color" stroke="#fff" stroke-width="2" />
-            <text v-if="e.label" class="value" :x="right + 7" :y="e.y + 4">{{ e.short(e.value) }}</text>
-          </g>
-        </template>
-        <template v-else>
-          <path v-for="(c, i) in chart.columns" :key="c.t0" :d="columnPath(c)" :fill="chart.color" :opacity="index === null || index === i ? 1 : 0.55" />
-        </template>
-      </svg>
-      <div v-if="tip && !asTable" class="tip" :style="tip.x > width / 2 ? { right: `${width - tip.x + 10}px` } : { left: `${tip.x + 10}px` }">
-        <div>{{ tip.title }}</div>
-        <p v-for="r in tip.rows" :key="r.name"><i v-if="r.color" :style="{ background: r.color }" /><b>{{ r.value }}</b> {{ r.name }}</p>
+      <div v-if="chart.share" class="share">
+        <div class="ring"><div ref="ring" /><p><b>{{ percent }}%</b>가동률</p></div>
+        <p v-for="s in chart.share" :key="s.label">{{ s.label }} <b>{{ formatDuration(s.seconds) }}</b></p>
       </div>
     </div>
-    <template v-if="chart.share && shareTotal > 0">
-      <div class="share" role="img" :aria-label="chart.share.map(s => `${s.label} ${formatDuration(s.seconds)}`).join(', ')">
-        <template v-for="s in chart.share" :key="s.label">
-          <span v-if="s.seconds > 0" :style="{ flexGrow: s.seconds, background: s.color }">{{ s.seconds / shareTotal > 0.12 ? `${Math.round(s.seconds / shareTotal * 100)}%` : '' }}</span>
-        </template>
-      </div>
-      <ul class="legend"><li v-for="s in chart.share" :key="s.label"><i :style="{ background: s.color }" />누적 {{ s.label }} {{ formatDuration(s.seconds) }}</li></ul>
-    </template>
   </figure>
 </template>
 
 <style>
-.chart { min-width: 0; margin: 0; padding: 12px; border: 1px solid #e1e5e9; border-radius: 8px; background: #fff; }
-.chart figcaption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.chart { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 14px 16px 10px; border: 1px solid #e6eaee; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgba(20, 28, 36, 0.04), 0 4px 14px rgba(20, 28, 36, 0.05); }
+.chart figcaption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13px; }
 .chart figcaption span { color: #5c6670; font-size: 12px; }
-.plot { position: relative; }
-.chart svg { display: block; touch-action: pan-y; }
-.chart svg:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
-.chart text { fill: #5c6670; font-size: 11px; font-variant-numeric: tabular-nums; }
-.chart text.value { fill: #2b333b; font-weight: 600; }
-.chart .grid { stroke: #e7e7e7; }
-.chart .grid.base { stroke: #c2c2c2; }
-.chart .cursor { stroke: #8a96a3; }
-.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 4px; padding: 0; list-style: none; color: #5c6670; font-size: 12px; }
-.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
-.legend i.line { height: 3px; vertical-align: middle; }
-.share { display: flex; gap: 2px; margin: 8px 0 6px; }
-.share span { box-sizing: border-box; min-width: 2px; height: 28px; border-radius: 4px; color: #fff; font-size: 12px; font-weight: 600; line-height: 28px; text-indent: 8px; }
-.tip { position: absolute; z-index: 1; top: 0; padding: 6px 9px; border-radius: 6px; background: #1d242b; color: #d5dbe1; font-size: 12px; white-space: nowrap; pointer-events: none; }
-.tip b { color: #fff; }
-.tip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; }
-.table { max-height: 150px; overflow: auto; }
+.chart .figures { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; }
+.figures dt { color: #5c6670; font-size: 12px; }
+.figures dd { font-size: 20px; font-weight: 650; line-height: 1.25; font-variant-numeric: normal; }
+.figures.many dd { font-size: 16px; }
+.figures i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+.body { display: flex; flex: 1; align-items: center; gap: 12px; }
+.time { flex: 1; min-width: 0; }
+.plot { height: 150px; }
+.plot.bands { height: 128px; }
+.wide .plot.bands { height: 104px; }
+.plot:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0 4px; padding: 0; list-style: none; color: #5c6670; font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+.share { flex: none; color: #5c6670; font-size: 11px; text-align: center; }
+.share b { color: #2b333b; font-weight: 600; }
+.ring { position: relative; width: 92px; height: 92px; margin: 0 auto 6px; }
+.ring > div { width: 100%; height: 100%; }
+.ring p { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.3; pointer-events: none; }
+.ring b { font-size: 20px; }
+.tip p { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.tip b { margin-left: auto; padding-left: 12px; color: #fff; }
+.tip i { width: 10px; height: 3px; border-radius: 2px; }
+.table { max-height: 150px; margin-top: 4px; overflow: auto; }
 .table table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: 3px 6px; border-bottom: 1px solid #e1e5e9; text-align: right; white-space: nowrap; }
 .table th { position: sticky; top: 0; background: #fff; }

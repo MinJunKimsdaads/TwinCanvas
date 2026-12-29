@@ -110,7 +110,7 @@ export function chartsFor(equipment, rows, minutes) {
         id: `line-${part[0].key}`, kind: 'lines', start, end,
         title: part.length === 1 ? part[0].name : GROUP_NAMES[part[0].unit] ?? part.map(d => d.name).join(', '),
         note: part[0].unit ?? '',
-        series: part.map((d, n) => ({ name: d.name, color: COLORS[n], format: v => formatValue(d, v), short: v => formatValue({ ...d, unit: undefined }, v) })),
+        series: part.map((d, n) => ({ name: d.name, color: COLORS[n], format: v => formatValue(d, v) })),
         points: visible.map(r => ({ t: r.t, v: part.map(d => r.values[d.key]) })),
       });
     }
@@ -120,16 +120,18 @@ export function chartsFor(equipment, rows, minutes) {
     const step = minutes <= 10 ? 1 : minutes <= 30 ? 2 : 5;
     const buckets = countsPerBucket(rows, ['vision_total_count', 'vision_success_count', 'vision_failure_count'], end, minutes, step * MINUTE);
     const count = n => `${n.toLocaleString('ko-KR')} 회`;
+    const sum = n => buckets.reduce((total, b) => total + b.counts[n], 0);
+    const rate = (part, total) => total ? `${(part / total * 100).toFixed(1)}%` : '-';
     const base = { kind: 'columns', note: `${step}분마다, 회`, start: buckets[0].t0, end: buckets.at(-1).t1 };
     charts.push({
-      ...base, id: 'inspections', title: '비전 검사 횟수', color: COLORS[0],
+      ...base, id: 'inspections', title: '비전 검사 횟수', color: COLORS[0], totals: [['합계', count(sum(0))], ['성공률', rate(sum(1), sum(0))]],
       columns: buckets.map(({ t0, t1, counts: [total, pass, fail] }) => ({
         t0, t1, value: total, details: [['총 검사', count(total)], ['성공', count(pass)], ['실패', count(fail)], ['판정 불가', count(total - pass - fail)]],
       })),
     }, {
-      ...base, id: 'failures', title: '비전 실패 횟수', color: FAIL_COLOR,
+      ...base, id: 'failures', title: '비전 실패 횟수', color: FAIL_COLOR, totals: [['합계', count(sum(2))], ['실패율', rate(sum(2), sum(0))]],
       columns: buckets.map(({ t0, t1, counts: [total, , fail] }) => ({
-        t0, t1, value: fail, details: [['실패', count(fail)], ['실패율', total ? `${(fail / total * 100).toFixed(1)}%` : '-']],
+        t0, t1, value: fail, details: [['실패', count(fail)], ['실패율', rate(fail, total)]],
       })),
     });
   }
