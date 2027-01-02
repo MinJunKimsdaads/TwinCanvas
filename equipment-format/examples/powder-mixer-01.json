@@ -1,0 +1,28 @@
+{
+  "$schema": "../equipment.schema.json",
+  "version": 1,
+  "id": "powder-mixer-01",
+  "name": "분말 혼합기",
+  "model": { "url": "models/powder-mixer.glb" },
+  "view": { "background": "#eef1f4", "floorColor": "#cfd4d9", "camera": { "position": [2.49, 2.81, 5.01], "target": [0.02, 0.86, 0], "fov": 30 } },
+  "data": [
+    { "key": "is_on", "name": "가동", "type": "boolean" },
+    { "key": "start_time", "name": "시작 시간", "type": "datetime" },
+    { "key": "end_time", "name": "종료 시간", "type": "datetime" },
+    { "key": "operating_time", "name": "가동 시간", "type": "number", "unit": "초", "decimals": 0 },
+    { "key": "idle_time", "name": "비가동 시간", "type": "number", "unit": "초", "decimals": 0 },
+    { "key": "idle_count", "name": "비가동 허용 횟수", "type": "integer", "unit": "회" },
+    { "key": "motor_current", "name": "모터 전류", "type": "number", "unit": "A", "decimals": 1, "max": 18, "labelNode": "Anchor_Mix" },
+    { "key": "mix_speed", "name": "회전 속도", "type": "number", "unit": "rpm", "decimals": 0 },
+    { "key": "input_weight", "name": "투입량", "type": "number", "unit": "kg", "decimals": 0 }
+  ],
+  "rules": [
+    { "when": [{ "key": "is_on", "op": "==", "value": true }], "do": { "type": "playAnimation", "name": "Run", "speed": { "key": "mix_speed", "base": 30 } } },
+    { "when": [], "do": { "type": "setColor", "material": "LampGreen", "color": "#0b3317" } },
+    { "when": [], "do": { "type": "setColor", "material": "LampYellow", "color": "#453300" } },
+    { "when": [], "do": { "type": "setColor", "material": "LampRed", "color": "#3f0b09" } },
+    { "when": [{ "key": "is_on", "op": "==", "value": true }], "do": { "type": "setColor", "material": "LampGreen", "color": "#18a838", "glow": 1.6 } },
+    { "when": [{ "key": "is_on", "op": "==", "value": false }], "do": { "type": "setColor", "material": "LampYellow", "color": "#f0b000", "glow": 1.6 } },
+    { "when": [{ "key": "is_on", "op": "==", "value": true }, { "key": "motor_current", "op": "outOfRange" }], "do": { "type": "setColor", "material": "LampRed", "color": "#d8231c", "glow": 1.6 } }
+  ]
+}

@@ -47,10 +47,18 @@ const lamps = computed(() => Object.fromEntries(equipments.map(e => [e.id, lampO
 const lamp = computed(() => lamps.value[selected.value.id]);
 
 const clock = time => new Date(time).toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit' });
+function rangeOf(item) {
+  const { min, max } = item;
+  if (min === undefined) return `${formatValue(item, max)} 이하`;
+  if (max === undefined) return `${formatValue(item, min)} 이상`;
+  return `${formatValue(item, min)}~${formatValue(item, max)}`;
+}
 const sentence = computed(() => {
   const v = values.value;
   if (v.is_on === undefined) return '';
   if (!v.is_on) return `${clock(v.end_time)}에 정지했습니다.`;
+  const bad = lamp.value.lit === 'red' && selected.value.data.find(d => isOutOfRange(d, v[d.key]));
+  if (bad) return `${bad.name} ${formatValue(bad, v[bad.key])}, 정상 범위(${rangeOf(bad)})를 벗어났습니다.`;
   if (lamp.value.lit === 'red') return `비전 ${formatValue(selected.value.data.find(d => d.key === 'vision_status'), v.vision_status)} 상태라서 검사가 멈췄습니다.`;
   return `${clock(v.start_time)}부터 가동하고 있습니다.`;
 });
@@ -127,7 +135,7 @@ function select(id) {
         </div>
         <button :aria-pressed="asTable" @click="asTable = !asTable">{{ asTable ? '차트로 보기' : '표로 보기' }}</button>
       </div>
-      <div class="charts" :style="{ '--columns': Math.max(1, charts.length - 1) }">
+      <div class="charts" :style="{ '--columns': Math.max(1, charts.length - 1), '--columns-narrow': charts.length === 5 ? 2 : Math.max(1, charts.length - 1) }">
         <TimeChart v-for="c in charts" :key="`${selected.id}-${c.id}`" :class="c.kind" :chart="c" :as-table="asTable" />
       </div>
 
@@ -191,6 +199,7 @@ footer { display: flex; gap: 12px; margin-top: 20px; color: var(--muted); font-s
   .brand { padding: 0; }
   .picker { display: block; flex: 1; min-width: 0; max-width: 320px; min-height: 44px; margin-left: auto; padding: 0 10px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); }
   main { margin: 0; padding: 16px; border-width: 1px 0 0; border-radius: 0; }
+  .charts { grid-template-columns: repeat(var(--columns-narrow), minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .machine { grid-template-columns: minmax(0, 1fr); gap: 20px; }

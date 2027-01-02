@@ -38,4 +38,39 @@ export const profiles = {
       lowTemperature: { label: '살균 온도 저하', set: { pasteurization_temperature: 65 } },
     },
   },
+  // 여기부터는 설비리스트에 없는 예시 설비
+  'metal-detector-01': {
+    inspectionsPerMinute: 70, failRate: 0.0006, undeterminedRate: 0,
+    values: { metal_signal: { set: 14, noise: 4, off: 0 }, belt_speed: { set: 18, noise: 0.1, off: 0 } },
+    faults: { metalFound: { label: '금속 검출', set: { metal_signal: 92 }, failRate: 0.1 } },
+  },
+  'checkweigher-01': {
+    inspectionsPerMinute: 70, failRate: 0.006, undeterminedRate: 0,
+    values: { average_weight: { set: 150, noise: 0.6 }, belt_speed: { set: 18, noise: 0.1, off: 0 } },
+    faults: { overWeight: { label: '중량 초과', set: { average_weight: 159 }, failRate: 0.3 } },
+  },
+  'case-packer-01': {
+    values: { box_speed: { set: 8, noise: 0.2, off: 0 }, air_pressure: { set: 0.6, noise: 0.008 }, tape_left: { set: 64, noise: 0.2 } },
+    faults: { lowAir: { label: '공기압 저하', set: { air_pressure: 0.31 } } },
+  },
+  'palletizer-01': {
+    values: { stack_speed: { set: 8, noise: 0.2, off: 0 }, grip_pressure: { set: 0.55, noise: 0.008 }, servo_temperature: { set: 46, noise: 0.4, heat: true } },
+    faults: { lowGrip: { label: '그리퍼 압력 저하', set: { grip_pressure: 0.27 } } },
+  },
+  'powder-mixer-01': {
+    values: { motor_current: { set: 12.4, noise: 0.3, off: 0 }, mix_speed: { set: 30, noise: 0.3, off: 0 }, input_weight: { set: 180, noise: 0.5 } },
+    faults: { overload: { label: '모터 과부하', set: { motor_current: 21 } } },
+  },
+  'cip-unit-01': {
+    values: { wash_temperature: { set: 78, noise: 0.4, heat: true }, wash_flow: { set: 210, noise: 3, off: 0 }, wash_strength: { set: 1.8, noise: 0.02 } },
+    faults: { lowWashTemperature: { label: '세척 온도 저하', set: { wash_temperature: 52 } } },
+  },
+  'boiler-01': {
+    values: { steam_pressure: { set: 0.7, noise: 0.008 }, water_level: { set: 62, noise: 0.6 }, exhaust_temperature: { set: 185, noise: 1, heat: true } },
+    faults: { highSteam: { label: '증기 압력 상승', set: { steam_pressure: 0.98 } } },
+  },
+  'compressor-01': {
+    values: { oil_temperature: { set: 82, noise: 0.5, heat: true }, output_pressure: { set: 0.72, noise: 0.008 } },
+    faults: { hotOil: { label: '오일 온도 상승', set: { oil_temperature: 114 } } },
+  },
 };

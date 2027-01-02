@@ -1,4 +1,12 @@
 /* 데모에 보일 설비 목록. 열 수와 용량만 다른 설비는 예시 JSON에서 이름, 모델, 카메라만 바꿔 만든다. */
+import boiler from '../equipment-format/examples/boiler-01.json';
+import casePacker from '../equipment-format/examples/case-packer-01.json';
+import checkweigher from '../equipment-format/examples/checkweigher-01.json';
+import cipUnit from '../equipment-format/examples/cip-unit-01.json';
+import compressor from '../equipment-format/examples/compressor-01.json';
+import metalDetector from '../equipment-format/examples/metal-detector-01.json';
+import palletizer from '../equipment-format/examples/palletizer-01.json';
+import powderMixer from '../equipment-format/examples/powder-mixer-01.json';
 import conveyor from '../equipment-format/examples/conveyor-01.json';
 import rotary from '../equipment-format/examples/rotary-01.json';
 import sterilizer from '../equipment-format/examples/sterilizer-01.json';
@@ -39,9 +47,14 @@ function makeTank(id, name, tons, url, camera) {
   return { label: `${tons}톤`, equipment: { ...tank, id, name, model: { url }, view: { ...tank.view, camera } } };
 }
 
+const named = equipments => equipments.map(equipment => ({ label: equipment.name, equipment }));
+
 export const groups = [
   { name: '스틱충전기', items: sticks },
   { name: '탱크 (원통형)', items: tanks },
   { name: '탱크 (반구형)', items: hemiTanks },
-  { name: '그 밖의 설비', items: [rotary, sterilizer, conveyor].map(equipment => ({ label: equipment.name, equipment })) },
+  { name: '그 밖의 설비', items: named([rotary, sterilizer, conveyor]) },
+  // 설비리스트에 없는 예시. 모양, 값, 정상 범위 모두 가정이다
+  { name: '예시: 포장 라인', items: named([metalDetector, checkweigher, casePacker, palletizer]) },
+  { name: '예시: 공정, 유틸리티', items: named([powderMixer, cipUnit, boiler, compressor]) },
 ];

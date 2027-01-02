@@ -123,16 +123,21 @@ export function chartsFor(equipment, rows, minutes) {
     const count = n => `${n.toLocaleString('ko-KR')} 회`;
     const sum = n => buckets.reduce((total, b) => total + b.counts[n], 0);
     const rate = (part, total) => total ? `${(part / total * 100).toFixed(1)}%` : '-';
+    // 비전 설비가 아니면(금속 검출기 등) 항목 이름을 그대로 쓴다
+    const vision = has('vision_status');
+    const words = vision
+      ? { total: '비전 검사 횟수', fail: '비전 실패 횟수', pass: '성공', bad: '실패', badRate: '실패율' }
+      : { total: item('vision_total_count').name, fail: item('vision_failure_count').name, pass: '통과', bad: '걸러냄', badRate: '비율' };
     const base = { kind: 'columns', note: `${step}분마다, 회`, start: buckets[0].t0, end: buckets.at(-1).t1 };
     charts.push({
-      ...base, id: 'inspections', title: '비전 검사 횟수', color: COLORS[0], totals: [['합계', count(sum(0))], ['성공률', rate(sum(1), sum(0))]],
+      ...base, id: 'inspections', title: words.total, color: COLORS[0], totals: [['합계', count(sum(0))], [`${words.pass}률`, rate(sum(1), sum(0))]],
       columns: buckets.map(({ t0, t1, counts: [total, pass, fail] }) => ({
-        t0, t1, value: total, details: [['총 검사', count(total)], ['성공', count(pass)], ['실패', count(fail)], ['판정 불가', count(total - pass - fail)]],
+        t0, t1, value: total, details: [['총 검사', count(total)], [words.pass, count(pass)], [words.bad, count(fail)], ...(vision ? [['판정 불가', count(total - pass - fail)]] : [])],
       })),
     }, {
-      ...base, id: 'failures', title: '비전 실패 횟수', color: FAIL_COLOR, totals: [['합계', count(sum(2))], ['실패율', rate(sum(2), sum(0))]],
+      ...base, id: 'failures', title: words.fail, color: FAIL_COLOR, totals: [['합계', count(sum(2))], [words.badRate, rate(sum(2), sum(0))]],
       columns: buckets.map(({ t0, t1, counts: [total, , fail] }) => ({
-        t0, t1, value: fail, details: [['실패', count(fail)], ['실패율', rate(fail, total)]],
+        t0, t1, value: fail, details: [[words.bad, count(fail)], [words.badRate, rate(fail, total)]],
       })),
     });
   }
